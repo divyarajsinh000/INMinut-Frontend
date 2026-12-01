@@ -112,7 +112,7 @@ export default function ContactScreen() {
 
         <Pressable style={styles.contactCard} onPress={openX}>
           <View style={styles.iconBox}>
-            <Ionicons name="logo-twitter" size={24} color={AppPalette.brightOrange} />
+            <Ionicons name="logo-x" size={24} color={AppPalette.brightOrange} />
           </View>
           <View style={styles.textWrap}>
             <Text style={styles.label}>X</Text>

@@ -1,4 +1,3 @@
-import { logger } from '@/utils/logger';
 import apiClient from './client';
 
 export interface MediaItem {
@@ -131,7 +130,49 @@ export interface NewsQuery {
   endDate?: string;
 }
 
+export interface HistoryNotification {
+  _id: string;
+  title: string;
+  body?: string;
+  image?: string;
+  type: string;
+  newsId?: string;
+  isBreaking?: boolean;
+  isRead: boolean;
+  readAt?: string | null;
+  createdAt: string;
+}
+export interface NotificationHistoryResponse {
+  success: boolean;
+  total: number;
+  unreadCount: number;
+  page: number;
+  limit: number;
+  notifications: HistoryNotification[];
+}
+const installationHeaders = (deviceId: string) => ({ Authorization: `Bearer ${deviceId}` });
+
 export const api = {
+  getNotificationHistory: async (deviceId: string, page = 1, unread = false) => {
+    const response = await apiClient.get<NotificationHistoryResponse>('/api/notifications/', {
+      headers: installationHeaders(deviceId), params: { page, limit: 20, ...(unread ? { unread: true } : {}) },
+    });
+    return response.data;
+  },
+  getNotificationUnreadCount: async (deviceId: string) => {
+    const response = await apiClient.get<{ success: boolean; unreadCount: number }>('/api/notifications/unread-count', { headers: installationHeaders(deviceId) });
+    return response.data.unreadCount;
+  },
+  markNotificationRead: async (deviceId: string, id: string) => {
+    await apiClient.patch(`/api/notifications/${encodeURIComponent(id)}/read`, {}, { headers: installationHeaders(deviceId) });
+  },
+  markAllNotificationsRead: async (deviceId: string) => {
+    await apiClient.patch('/api/notifications/read-all', {}, { headers: installationHeaders(deviceId) });
+  },
+  deleteNotification: async (deviceId: string, id: string) => {
+    await apiClient.delete(`/api/notifications/${encodeURIComponent(id)}`, { headers: installationHeaders(deviceId) });
+  },
+
   getNews: async (params?: NewsQuery) => {
     const response = await apiClient.get('/api/news', {
       params: {
@@ -181,11 +222,9 @@ export const api = {
   },
 
 registerGuestUser: async (payload: RegisterGuestPayload) => {
-  logger('API registerGuestUser payload:', payload);
 
   const response = await apiClient.post('/api/guest-users', payload);
 
-  logger('API registerGuestUser response:', response.data);
 
   return response.data.data;
 },

@@ -24,7 +24,6 @@ import { GestureHandlerRootView } from "react-native-gesture-handler";
 import OTAUpdateManager from '@/components/OTAUpdateManager';
 import PlayStoreUpdateManager from '@/components/PlayStoreUpdateManager';
 import CustomSplashScreen from "@/components/CustomSplashScreen";
-import { useColorScheme } from "@/hooks/use-color-scheme";
 import { useAppStore } from "@/store";
 import {
   registerGuestForPushNotifications,
@@ -53,7 +52,7 @@ export const unstable_settings = {
 };
 
 export default function RootLayout() {
-  const colorScheme = useColorScheme();
+  const colorScheme = useAppStore((state) => state.theme);
   const loadTheme = useAppStore((state) => state.loadTheme);
   const [showCustomSplash, setShowCustomSplash] = useState(true);
   const [playCheckFinished, setPlayCheckFinished] = useState(Platform.OS !== "android");
@@ -132,12 +131,13 @@ export default function RootLayout() {
         <ThemeProvider
           value={colorScheme === "dark" ? DarkTheme : DefaultTheme}
         >
-          <Stack>
+          <StatusBar style={colorScheme === "dark" ? "light" : "dark"} hidden={false} />
+          <Stack screenOptions={{ statusBarStyle: colorScheme === "dark" ? "light" : "dark", statusBarHidden: false }}>
             <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+            <Stack.Screen name="notification-history" options={{ headerShown: false }} />
             <Stack.Screen name="news/[id]" options={{ headerShown: false }} />
-            <Stack.Screen name="news/reader" options={{ headerShown: false }} />
+            <Stack.Screen name="news/reader" options={{ headerShown: false, statusBarStyle: colorScheme === "dark" ? "light" : "dark", statusBarHidden: false }} />
           </Stack>
-          <StatusBar style="auto" />
           <PlayStoreUpdateManager onInitialCheckComplete={() => setPlayCheckFinished(true)} />
           {playCheckFinished && <OTAUpdateManager />}
         </ThemeProvider>

@@ -138,7 +138,7 @@ export default function NotificationsScreen() {
 
         <Pressable style={[styles.settingCard, { backgroundColor: themeStyles.card, borderColor: themeStyles.border }]} onPress={openX}>
           <View style={[styles.settingIcon, { backgroundColor: themeStyles.iconBg }]}>
-            <Ionicons name="logo-twitter" size={22} color={AppPalette.brightOrange} />
+            <Ionicons name="logo-x" size={22} color={AppPalette.brightOrange} />
           </View>
           <View style={styles.settingTextWrap}>
             <Text style={[styles.settingTitle, { color: themeStyles.text }]}>X</Text>

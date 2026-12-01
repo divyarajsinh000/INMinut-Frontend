@@ -6,9 +6,9 @@ import { Platform } from 'react-native';
 import { router } from 'expo-router';
 import { logger } from '@/utils/logger';
 import { api } from '@/api';
-import uuid from 'react-native-uuid';
-const GUEST_ID_KEY = 'guest_id';
-const DEVICE_ID_KEY = 'device_id';
+import { getOrCreateDeviceId, getOrCreateGuestId } from '@/utils/installationIdentity';
+import { useNotificationStore } from '@/store/notificationHistory';
+export { getOrCreateDeviceId, getOrCreateGuestId } from '@/utils/installationIdentity';
 const CITY_PREFERENCES_KEY = 'city_preferences';
 
 Notifications.setNotificationHandler({
@@ -19,36 +19,6 @@ Notifications.setNotificationHandler({
     shouldSetBadge: false,
   }),
 });
-
-const createDeviceId = () => {
-  return uuid.v4();
-};
-
-export const getOrCreateDeviceId = async () => {
-  const existingDeviceId = await SecureStore.getItemAsync(DEVICE_ID_KEY);
-
-  if (existingDeviceId) {
-    return existingDeviceId;
-  }
-
-  const newDeviceId = createDeviceId();
-  await SecureStore.setItemAsync(DEVICE_ID_KEY, newDeviceId);
-  return newDeviceId;
-};
-
-export const getOrCreateGuestId = async () => {
-  const deviceId = await getOrCreateDeviceId();
-  const expectedGuestId = `guest_${deviceId}`;
-  const existingGuestId = await SecureStore.getItemAsync(GUEST_ID_KEY);
-
-  // Force device based guestId so every physical phone has a separate identity.
-  // Old random guest ids can make tracking/registration confusing across clears.
-  if (existingGuestId !== expectedGuestId) {
-    await SecureStore.setItemAsync(GUEST_ID_KEY, expectedGuestId);
-  }
-
-  return expectedGuestId;
-};
 
 let lastHandledNotificationIdentifier: string | null = null;
 
@@ -63,12 +33,13 @@ const openNotificationNews = (
   const data = response.notification.request.content.data as {
     type?: unknown;
     newsId?: unknown;
+    notificationId?: unknown;
   };
 
   const newsId = typeof data?.newsId === 'string' ? data.newsId.trim() : '';
   const type = typeof data?.type === 'string' ? data.type : '';
 
-  logger('Notification clicked:', data);
+  logger('Notification clicked:', type);
 
   if (type !== 'news' || !newsId) {
     logger('Notification does not contain a valid newsId.');
@@ -76,6 +47,10 @@ const openNotificationNews = (
   }
 
   lastHandledNotificationIdentifier = identifier || newsId;
+  if (typeof data.notificationId === 'string' && /^[a-f0-9]{24}$/i.test(data.notificationId)) {
+    void useNotificationStore.getState().markPushRead(data.notificationId);
+  }
+  void Notifications.clearLastNotificationResponseAsync().catch(() => undefined);
 
   // Open Home and pass the exact news ID. Home fetches /api/news/:id.
   setTimeout(() => {
@@ -95,6 +70,7 @@ export const setupNotificationResponseListener = () => {
 
   const receivedSubscription =
     Notifications.addNotificationReceivedListener((notification) => {
+      void useNotificationStore.getState().refreshUnread();
       logger(
         'Notification received:',
         JSON.stringify(notification, null, 2)
@@ -161,6 +137,7 @@ export const registerGuestForPushNotifications = (): Promise<string | null> => {
         if (lastRegisteredPermission === notificationsEnabled &&
             (!notificationsEnabled || lastRegisteredToken) &&
             Date.now() - lastSuccessfulRegistrationAt < 30 * 60 * 1000) {
+          void useNotificationStore.getState().retryPendingReads();
           return lastRegisteredToken || null;
         }
         const projectId = Constants.easConfig?.projectId || Constants.expoConfig?.extra?.eas?.projectId;
@@ -189,6 +166,7 @@ export const registerGuestForPushNotifications = (): Promise<string | null> => {
       lastSuccessfulRegistrationAt = Date.now();
       lastRegisteredPermission = notificationsEnabled;
       lastRegisteredToken = expoPushToken;
+      void useNotificationStore.getState().retryPendingReads();
     } catch (error) {
       logger('Guest device registration failed:', error);
     }

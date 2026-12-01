@@ -31,6 +31,7 @@ import AppGuideOverlay, {
   hasCompletedAppGuide,
 } from "@/components/AppGuideOverlay";
 import { useAppStore } from "@/store";
+import { useNotificationStore } from "@/store/notificationHistory";
 import { Ad, NewsItem, EmbedItem, Category, api } from "@/api";
 import { AppPalette } from "@/constants/theme";
 import { Ionicons } from "@expo/vector-icons";
@@ -131,6 +132,9 @@ export default function HomeScreen() {
     null,
   );
   const isFocused = useIsFocused();
+  const unreadCount = useNotificationStore(s => s.unreadCount);
+  const refreshUnread = useNotificationStore(s => s.refreshUnread);
+  useEffect(() => { if (isFocused) void refreshUnread(); }, [isFocused, refreshUnread]);
   const [fetchVersion, setFetchVersion] = useState(0);
   const [showOnboarding, setShowOnboarding] = useState(false);
   const [showAppGuide, setShowAppGuide] = useState(false);
@@ -391,6 +395,7 @@ export default function HomeScreen() {
   );
   const handleRemovePreferredCity = useCallback(
     async (cityId: string) => {
+      setSelectedFeedCityId(prev => prev === cityId ? null : prev);
       await saveCityPreferences(
         selectedCityPreferences.filter((id) => id !== cityId),
       );
@@ -689,6 +694,12 @@ export default function HomeScreen() {
             </Pressable>
 
             <View style={styles.headerActions}>
+              <Pressable style={[styles.headerIconButton, { width: 34, height: 44 }]}
+                onPress={() => router.push('/notification-history' as const)}
+                accessibilityRole="button" accessibilityLabel={`Notifications, ${unreadCount} unread`}>
+                <Ionicons name="notifications-outline" size={25} color={AppPalette.brightOrange} />
+                {unreadCount > 0 && <View style={styles.notificationBadge}><Text style={styles.notificationBadgeText}>{unreadCount > 99 ? '99+' : unreadCount}</Text></View>}
+              </Pressable>
               <Pressable
                 style={styles.headerIconButton}
                 onPress={() => setShowAppGuide(true)}
@@ -716,24 +727,30 @@ export default function HomeScreen() {
           </View>
         </View>
 
-        {selectedPreferenceCities.length > 0 && (
+        {(
           <View style={styles.selectedCitiesSection}>
             <ScrollView
               horizontal
               showsHorizontalScrollIndicator={false}
               contentContainerStyle={styles.selectedCitiesContent}
             >
+              <Pressable onPress={() => { setStateId(null); handleFeedCitySelect(""); }} accessibilityRole="button"
+                accessibilityState={{ selected: !stateId && (selectedFeedCityId === "" || (selectedFeedCityId === null && !selectedPreferenceCities.length)) }}
+                style={[styles.selectedCityPill, { paddingRight: 12, backgroundColor: !stateId && (selectedFeedCityId === "" || (selectedFeedCityId === null && !selectedPreferenceCities.length)) ? AppPalette.brightOrange : themeStyles.card, borderColor: themeStyles.border }]}>
+                <Text style={[styles.selectedCityPillText, { color: !stateId && (selectedFeedCityId === "" || (selectedFeedCityId === null && !selectedPreferenceCities.length)) ? "#FFFFFF" : themeStyles.text }]}>All Cities</Text>
+              </Pressable>
               {selectedPreferenceCities.map((city) => (
                 <View
                   key={city._id}
                   style={[
                     styles.selectedCityPill,
                     {
-                      backgroundColor: themeStyles.card,
-                      borderColor: themeStyles.border,
+                      backgroundColor: !stateId && (selectedFeedCityId === city._id || selectedFeedCityId === null) ? (isDark ? "#35251D" : "#FFEDD5") : themeStyles.card,
+                      borderColor: !stateId && (selectedFeedCityId === city._id || selectedFeedCityId === null) ? AppPalette.brightOrange : themeStyles.border,
                     },
                   ]}
                 >
+                  <Pressable onPress={() => { setStateId(null); handleFeedCitySelect(city._id); }} accessibilityRole="button" accessibilityState={{ selected: !stateId && (selectedFeedCityId === city._id || selectedFeedCityId === null) }} style={{ flexDirection: "row", alignItems: "center", gap: 5 }}>
                   <Ionicons
                     name="location"
                     size={13}
@@ -748,6 +765,7 @@ export default function HomeScreen() {
                   >
                     {city.name}
                   </Text>
+                  </Pressable>
                   <Pressable
                     onPress={() => handleRemovePreferredCity(city._id)}
                     hitSlop={8}
@@ -1068,6 +1086,8 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     gap: 10,
   },
+  notificationBadge: { position: 'absolute', top: 0, right: -3, minWidth: 17, height: 17, borderRadius: 9, paddingHorizontal: 3, backgroundColor: '#DC2626', alignItems: 'center', justifyContent: 'center' },
+  notificationBadgeText: { color: '#FFFFFF', fontSize: 10, fontWeight: '900' },
   headerActions: {
     flexShrink: 1,
     flexDirection: "row",

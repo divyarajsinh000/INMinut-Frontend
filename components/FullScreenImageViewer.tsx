@@ -19,6 +19,7 @@ import Animated, {
   useAnimatedStyle,
   useSharedValue,
   withTiming,
+  runOnJS,
 } from 'react-native-reanimated';
 import { MediaItem } from '@/api';
 import { AppPalette, Colors } from '@/constants/theme';
@@ -36,7 +37,7 @@ const clamp = (value: number, min: number, max: number) => {
   return Math.min(Math.max(value, min), max);
 };
 
-function ZoomableImage({ uri }: { uri: string }) {
+function ZoomableImage({ uri, onSwipe }: { uri: string; onSwipe: (direction: number) => void }) {
   const { width, height } = useWindowDimensions();
 
   const scale = useSharedValue(1);
@@ -83,10 +84,13 @@ function ZoomableImage({ uri }: { uri: string }) {
       savedScale.value = scale.value;
     });
 
+  const swipeEligible = useSharedValue(false);
   const panGesture = Gesture.Pan()
     .averageTouches(true)
-    .minDistance(2)
+    .minDistance(8)
+    .onStart((event) => { swipeEligible.value = scale.value <= 1.01 && event.numberOfPointers === 1; })
     .onUpdate((event) => {
+      if (event.numberOfPointers !== 1 || scale.value > 1.01) swipeEligible.value = false;
       if (scale.value <= 1.01) return;
 
       const maxX = ((scale.value - 1) * width) / 2;
@@ -98,7 +102,11 @@ function ZoomableImage({ uri }: { uri: string }) {
       translateX.value = clamp(nextX, -maxX, maxX);
       translateY.value = clamp(nextY, -maxY, maxY);
     })
-    .onEnd(() => {
+    .onEnd((event) => {
+      if (swipeEligible.value && scale.value <= 1.01 && Math.abs(event.translationX) > 1.4 * Math.abs(event.translationY) && (Math.abs(event.translationX) > 50 || (Math.abs(event.translationX) > 15 && Math.abs(event.velocityX) > 500))) {
+        runOnJS(onSwipe)(event.translationX < 0 ? 1 : -1);
+      }
+      swipeEligible.value = false;
       savedTranslateX.value = translateX.value;
       savedTranslateY.value = translateY.value;
     });
@@ -170,7 +178,7 @@ export default function FullScreenImageViewer({
 
   if (!images.length) return null;
 
-  const current = images[index];
+  const current = images[Math.min(index, images.length - 1)];
   const hasMultiple = images.length > 1;
 
   const goPrevious = () => {
@@ -207,11 +215,11 @@ export default function FullScreenImageViewer({
           </View>
 
           <View style={styles.viewerArea}>
-            <ZoomableImage uri={getMediaUrl(current.url)} />
+            <ZoomableImage key={current.url} uri={getMediaUrl(current.url)} onSwipe={(direction) => { if (hasMultiple) setIndex(prev => (prev + direction + images.length) % images.length); }} />
           </View>
 
           <Text style={styles.zoomHint}>
-            Pinch or double tap to zoom. Drag after zoom.
+            Swipe to change image. Pinch or double tap to zoom.
           </Text>
 
           {hasMultiple && (

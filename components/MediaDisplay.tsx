@@ -264,7 +264,8 @@ function VideoPlayer({
         style={styles.video}
         player={player}
         nativeControls={!isPreview}
-        allowsFullscreen={!isPreview}
+         fullscreenOptions={{ enable: !isPreview }}
+   
         allowsPictureInPicture={!isPreview}
         contentFit="contain"
       />

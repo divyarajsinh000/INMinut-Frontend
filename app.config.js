@@ -88,19 +88,19 @@ module.exports = ({ config }) => ({
         android: ["com.whatsapp"],
       },
     ],
-    [
-      "expo-splash-screen",
-      {
-        image: "./assets/images/inminut-native-splash.png",
-        imageWidth: 120,
-        resizeMode: "contain",
-        backgroundColor: "#FFF7ED",
-        dark: {
-          image: "./assets/images/inminut-native-splash.png",
-          backgroundColor: "#0F172A",
-        },
-      },
-    ],
+  [
+  "expo-splash-screen",
+  {
+    image: "./assets/images/inminut-native-splash.png",
+    imageWidth: 200,
+    resizeMode: "contain",
+    backgroundColor: "#FFF7ED",
+    dark: {
+      image: "./assets/images/inminut-native-splash.png",
+      backgroundColor: "#FFF7ED",
+    },
+  },
+],
     [
       "expo-notifications",
       {

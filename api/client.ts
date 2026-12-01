@@ -4,7 +4,7 @@ import axios from 'axios';
 export const API_BASE_URL =
   process.env.EXPO_PUBLIC_API_URL ||
   process.env.EXPO_PUBLIC_API_BASE_URL ||
-  "http://192.168.1.15:5000"
+  "http://192.168.1.6:5000"
 if (!API_BASE_URL) {
   throw new Error('EXPO_PUBLIC_API_URL missing');
 }
@@ -20,8 +20,8 @@ apiClient.interceptors.request.use((config) => {
   if (__DEV__) {
     logger('API Request:', {
       method: config.method,
-      url: `${config.baseURL}${config.url}`,
-      data: config.data,
+      url: /\/api\/guest-users(?:\/|$)/.test(config.url || "") ? "/api/guest-users/[redacted]" : `${config.baseURL}${config.url}`,
+      data: /\/api\/(guest-users|notifications)(?:\/|$)/.test(config.url || "") ? undefined : config.data,
     });
   }
 
@@ -34,10 +34,10 @@ apiClient.interceptors.response.use(
     if (__DEV__) {
       logger('API Error:', {
         baseURL: error?.config?.baseURL,
-        url: error?.config?.url,
+        url: /\/api\/guest-users(?:\/|$)/.test(error?.config?.url || "") ? "/api/guest-users/[redacted]" : error?.config?.url,
         message: error?.message,
         status: error?.response?.status,
-        data: error?.response?.data,
+        data: /\/api\/(guest-users|notifications)(?:\/|$)/.test(error?.config?.url || "") ? undefined : error?.response?.data,
       });
     }
 

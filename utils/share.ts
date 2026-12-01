@@ -6,7 +6,7 @@ import * as Sharing from 'expo-sharing';
 import { MediaItem, NewsItem } from '@/api';
 import { getMediaName, getMediaUrl } from '@/utils/media';
 
-const APP_LINK = 'https://play.google.com/store/apps/details?id=com.inminut';
+export const APP_LINK = 'https://play.google.com/store/apps/details?id=com.inminut';
 
 export type ShareNewsPayload = Pick<NewsItem, 'title' | 'description' | 'content' | 'media' | 'hashtags' | 'cities' | 'publishedDate'> & { link?: string };
 
@@ -103,7 +103,12 @@ const downloadOneMediaFile = async (item: MediaItem, index = 0): Promise<Downloa
   const fileName = originalName.includes('.') ? originalName : `${originalName}.${ext}`;
   const localPath = `${FileSystem.cacheDirectory}news_share_${Date.now()}_${index}_${fileName}`;
 
+  if (!FileSystem.cacheDirectory) throw new Error('Cache directory unavailable');
   const downloaded = await FileSystem.downloadAsync(url, localPath);
+  if (downloaded.status < 200 || downloaded.status >= 300) {
+    await cleanupFiles([downloaded.uri]);
+    throw new Error(`Media download failed (${downloaded.status})`);
+  }
   return {
     uri: downloaded.uri,
     mimeType: mimeFromMedia(item, ext),
@@ -117,8 +122,8 @@ const cleanupFiles = async (uris: string[]) => {
 };
 
 export const shareTextOnly = async (payload: Partial<ShareNewsPayload>) => {
-  await Share.share({ title: payload.title || 'News', message: buildNewsPlainText(payload) });
-  return true;
+  const result = await Share.share({ title: payload.title || 'News', message: buildNewsPlainText(payload) });
+  return result.action !== Share.dismissedAction;
 };
 
 export const copyNewsText = async (payload: Partial<ShareNewsPayload>) => {
@@ -294,9 +299,19 @@ export const shareNewsDirect = async (payload: ShareNewsPayload) => {
   const video = normalizeMedia(payload.media, 'video')[0];
   const image = normalizeMedia(payload.media, 'image')[0];
 
-  if (pdf) return shareSingleMediaFile(pdf, payload.title || 'Share PDF');
-  if (video) return shareSingleMediaFile(video, payload.title || 'Share video');
-  if (image) return generateAndShareBrandedImage(payload);
+  const media = pdf || video || image;
+  if (media) {
+    if (Platform.OS === 'web') return shareTextOnly(payload);
+    let NativeShare: any;
+    try { NativeShare = require('react-native-share').default || require('react-native-share'); } catch { return shareTextOnly(payload); }
+    if (!NativeShare) return shareTextOnly(payload);
+    const file = await downloadOneMediaFile(media);
+    if (!file) return shareTextOnly(payload);
+    try {
+      const result = await NativeShare.open({ url: file.uri, type: file.mimeType, message: buildNewsPlainText(payload), title: payload.title || 'Share news', failOnCancel: false });
+      return result?.success !== false;
+    } finally { await cleanupFiles([file.uri]); }
+  }
 
   return shareTextOnly(payload);
 };

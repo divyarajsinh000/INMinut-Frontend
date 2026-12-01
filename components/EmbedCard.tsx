@@ -540,13 +540,12 @@ export default function EmbedCard({
      * Do not convert the full HTML embed into share text.
      * Share only the admin title and the actual content permalink.
      */
-    const message = shareUrl ? `${cleanTitle}\n${shareUrl}` : cleanTitle;
+    const message = [cleanTitle, shareUrl ? `View Content : ${shareUrl}` : "", "Download App : https://play.google.com/store/apps/details?id=com.inminut"].filter(Boolean).join("\n\n");
 
     try {
       await Share.share({
         title: cleanTitle,
         message,
-        url: Platform.OS === "ios" && shareUrl ? shareUrl : undefined,
       });
     } catch (error: any) {
       const errorMessage = String(error?.message || error || "").toLowerCase();

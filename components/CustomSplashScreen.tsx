@@ -18,8 +18,8 @@ export default function CustomSplashScreen({
   onFinish,
   duration = 1800,
 }: Props) {
-  const opacity = useRef(new Animated.Value(0)).current;
-  const scale = useRef(new Animated.Value(0.96)).current;
+const opacity = useRef(new Animated.Value(1)).current;
+const scale = useRef(new Animated.Value(1)).current;
 
   useEffect(() => {
     const entrance = Animated.parallel([

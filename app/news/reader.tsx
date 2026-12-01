@@ -10,8 +10,8 @@ import * as Storage from '@/utils/storage';
 import { Ionicons } from '@expo/vector-icons';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { StatusBar } from 'expo-status-bar';
 import { useVideoPlayer, VideoView } from 'expo-video';
+import { useEvent, useEventListener } from 'expo';
 import RenderHTML from 'react-native-render-html';
 import { api, NewsItem } from '@/api';
 import { useAppStore } from '@/store';
@@ -25,13 +25,14 @@ import { captureRef } from 'react-native-view-shot';
 
 const ORANGE = '#F97316';
 const ANIMATION_KEY = 'reader_animation';
-type ReaderAnimation = 'lift' | 'zoom' | 'fold';
+type ReaderAnimation = 'lift' | 'zoom' | 'fold' | 'reveal';
 const ANIMATIONS = [
   { id: 'lift', title: 'Card Lift', description: 'Classic depth and stacking', icon: 'layers-outline' },
   { id: 'zoom', title: 'Zoom & Fade', description: 'Soft cinematic zoom', icon: 'scan-outline' },
   { id: 'fold', title: '3D Paper Fold', description: 'Magazine-style page tilt', icon: 'book-outline' },
+  { id: 'reveal', title: 'Scale & Reveal', description: 'Scroll-linked growing card', icon: 'expand-outline' },
 ] as const;
-const isAnimation = (value: unknown): value is ReaderAnimation => value === 'lift' || value === 'zoom' || value === 'fold';
+const isAnimation = (value: unknown): value is ReaderAnimation => value === 'lift' || value === 'zoom' || value === 'fold' || value === 'reveal';
 type ReaderGestureProps = {
   index: number; total: number; position: SharedValue<number>; locked: SharedValue<boolean>;
   onTransitionStart: () => void; onTransitionEnd: (index: number) => void; reducedMotion: boolean;
@@ -46,15 +47,26 @@ const normalizeUrl = (value?: string) => {
 };
 
 // Mount the player only for the current story: off-screen stories must not play.
-function ReaderVideo({ uri, height, active }: { uri: string; height: number; active: boolean }) {
+function ReaderVideo({ uri, height, active, onRatio }: { uri: string; height: number; active: boolean; onRatio: (ratio: number) => void }) {
   const player = useVideoPlayer(uri, (p) => { p.loop = false; });
+  const { status } = useEvent(player, "statusChange", { status: player.status });
+  useEventListener(player, "sourceLoad", ({ availableVideoTracks }) => {
+    const size = (player.videoTrack || availableVideoTracks[0])?.size;
+    if (size && size.width > 0 && size.height > 0) onRatio(size.width / size.height);
+  });
+  useEffect(() => {
+    const size = (player.videoTrack || player.availableVideoTracks?.[0])?.size;
+    if (size && size.width > 0 && size.height > 0) onRatio(size.width / size.height);
+  }, [player, status, onRatio]);
   useEffect(() => {
     if (!active) player.pause();
   }, [active, player]);
   return (
     <View style={[styles.videoWrap, { height }]}>
       <VideoView player={player} style={StyleSheet.absoluteFill} contentFit="contain"
-        nativeControls allowsFullscreen surfaceType="textureView" />
+        nativeControls fullscreenOptions={{ enable: true }} surfaceType="textureView" />
+      {status === "loading" && <View pointerEvents="none" style={[StyleSheet.absoluteFillObject, styles.center]}><ActivityIndicator size="large" color={ORANGE} /></View>}
+      {status === "error" && <View pointerEvents="none" style={[StyleSheet.absoluteFillObject, styles.center]}><Text style={{ color: "#FFF" }}>Unable to load video</Text></View>}
     </View>
   );
 }
@@ -125,7 +137,7 @@ function ReaderStory({ item, height, active, transitioning, index, total, positi
     });
   const nativeScroll = Gesture.Native().requireExternalGestureToFail(pagePan);
 
-  const { width, height: screenHeight } = useWindowDimensions();
+  const { width } = useWindowDimensions();
   const theme = useAppStore((s) => s.theme);
   const settings = useAppStore((s) => s.settings);
   const isLiked = useAppStore((s) => s.likedNews.includes(item._id));
@@ -136,8 +148,10 @@ function ReaderStory({ item, height, active, transitioning, index, total, positi
   const dark = theme === 'dark';
   const textColor = dark ? '#F8FAFC' : '#101828';
   const mutedColor = dark ? '#CBD5E1' : '#64748B';
-  const bg = dark ? '#111827' : '#FFFEFC';
-  const articleWidth = Math.min(width, 720) - 40;
+  const bg = dark ? '#111827' : '#FFFFFF';
+  const articleWidth = Math.min(width, 720);
+  const textWidth = Math.max(1, articleWidth - 24);
+  const actionHeight = 78;
   const images = useMemo(() => getImageMedia(item.media || []), [item.media]);
   const videos = (item.media || []).filter((m) => m.type === 'video' && !!m.url);
   const otherMedia = (item.media || []).filter((m) => m.type !== 'image' && m.type !== 'video' && !!m.url);
@@ -147,18 +161,33 @@ function ReaderStory({ item, height, active, transitioning, index, total, positi
   const sharingRef = useRef(false);
   const [imageIndex, setImageIndex] = useState(0);
   const [imageRatios, setImageRatios] = useState<Record<string, number>>({});
+  const [videoRatios, setVideoRatios] = useState<Record<string, number>>({});
+  const [failedImages, setFailedImages] = useState<string[]>([]);
   const [previewVisible, setPreviewVisible] = useState(false);
   const [sharing, setSharing] = useState(false);
   const [whatsappSharing, setWhatsappSharing] = useState(false);
   const titleLink = normalizeUrl(item.titleLink || item.title_link);
 
 
-  const maxMediaHeight = Math.max(220, Math.round(screenHeight * 0.59));
-  const mediaRatio = images[imageIndex]?.url ? imageRatios[images[imageIndex].url] : undefined;
-  const mediaHeight = mediaRatio
-    ? Math.min(maxMediaHeight, Math.max(175, Math.round(articleWidth / mediaRatio)))
-    : Math.min(maxMediaHeight, Math.round(articleWidth * 0.85));
-  const videoHeight = Math.min(maxMediaHeight, Math.max(220, Math.round(articleWidth * 0.73)));
+  // Full-width media uses its intrinsic aspect ratio, not a fixed viewport height.
+  const placeholderHeight = Math.max(1, Math.min(420, Math.round((height - actionHeight) * 0.46)));
+  const fitHeight = (mediaWidth: number, ratio?: number) =>
+    ratio && Number.isFinite(ratio) && ratio > 0 ? Math.max(1, Math.round(mediaWidth / ratio)) : Math.round(mediaWidth * 9 / 16);
+  const selectedImage = images[Math.min(imageIndex, Math.max(0, images.length - 1))];
+  const mediaHeight = fitHeight(articleWidth, selectedImage && imageRatios[selectedImage.url]);
+  const fallbackSource = item.isBreaking
+    ? require('../../assets/images/breaking_placeholder.jpg')
+    : require('../../assets/images/logo.png');
+  const renderVideo = (media: (typeof videos)[number], index: number) => {
+    const topVideo = !images.length && index === 0;
+    const videoHeight = fitHeight(topVideo ? articleWidth : textWidth, videoRatios[media.url]);
+    return active ? (
+      <ReaderVideo key={`${item._id}-${media.url}-${index}`} uri={getMediaUrl(media.url)}
+        height={videoHeight} active={!transitioning} onRatio={(ratio) => {
+          setVideoRatios(prev => prev[media.url] === ratio ? prev : { ...prev, [media.url]: ratio });
+        }} />
+    ) : <View key={`${item._id}-${media.url}-${index}`} style={[styles.videoWrap, { height: videoHeight }]} />;
+  };
   const storyUrl = `https://inminut.com/news/${item._id}`;
 
   const openExternal = async (url: string) => {
@@ -220,7 +249,7 @@ function ReaderStory({ item, height, active, transitioning, index, total, positi
     shareInProgress.value = true;
     setWhatsappSharing(true);
     try {
-      const message = `${item.title || 'INMinut News'}\n${storyUrl}`;
+      const message = `${item.title || 'INMinut News'}\n${storyUrl}\n\nDownload App : https://play.google.com/store/apps/details?id=com.inminut`;
       if (Platform.OS === 'web') {
         await openExternal(`https://wa.me/?text=${encodeURIComponent(message)}`);
       } else {
@@ -238,7 +267,7 @@ function ReaderStory({ item, height, active, transitioning, index, total, positi
     <GestureDetector gesture={pagePan}>
     <View style={{ flex: 1 }} collapsable={false}>
     <GestureDetector gesture={nativeScroll}>
-    <Animated.ScrollView style={[styles.articleScroll, { height, backgroundColor: bg }]}
+    <Animated.ScrollView style={[styles.articleScroll, { backgroundColor: bg }]}
       contentContainerStyle={{ flexGrow: 1 }}
       scrollEnabled={active && !transitioning}
       decelerationRate="normal"
@@ -249,46 +278,6 @@ function ReaderStory({ item, height, active, transitioning, index, total, positi
       directionalLockEnabled bounces={false} overScrollMode="never"
     >
       <View style={[styles.articleBody, { backgroundColor: bg }]}>
-        <View style={styles.metadata}>
-          {item.isBreaking && <View style={styles.breakingPill}><Text style={styles.breakingText}>{item.breakingText || 'BREAKING'}</Text></View>}
-          {(item.categories?.length ? item.categories : item.category ? [item.category] : []).map((cat, index) => <Text key={cat._id || index} style={styles.category}>{cat.name}</Text>)}
-          {!!item.publishedDate && <Text style={[styles.date, { color: mutedColor }]}>
-            {new Date(item.publishedDate).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}
-          </Text>}
-        </View>
-        {!!item.cities?.length && <View style={styles.locationRow}><Ionicons name="location-outline" size={15} color={ORANGE} /><Text style={[styles.date, { color: mutedColor }]}>{item.cities.map(city => city.name).join(' · ')}</Text></View>}
-        {!!item.title?.trim() && (
-          <View style={styles.titleRow}>
-            <Text style={[styles.articleTitle, { color: textColor, fontSize: Math.min(36, Math.max(26, Number(item.titleFontSize) || 30)), lineHeight: Math.round(Math.min(36, Math.max(26, Number(item.titleFontSize) || 30)) * 1.32) }]}>{item.title}</Text>
-            {!!titleLink && <Pressable onPress={() => void openExternal(titleLink)} style={styles.titleLink} accessibilityLabel="Open source">
-              <Ionicons name="open-outline" size={19} color={ORANGE} />
-            </Pressable>}
-          </View>
-        )}
-        {!item.hideReporter && !!item.reporter?.name && <View style={styles.byline}>{!!item.reporter.avatar && <Image source={{ uri: getMediaUrl(item.reporter.avatar) }} style={styles.avatar} />}<Text style={[styles.reporter, { color: mutedColor }]}>By {item.reporter.name}</Text></View>}
-        <View style={[styles.editorialRule, { backgroundColor: dark ? '#334155' : '#E7E5E4' }]} />
-      {/* Media -> actions -> description, matching the reference reader placement. */}
-      <View style={[styles.actionsStrip, { backgroundColor: bg, borderBottomColor: dark ? '#334155' : '#E2E8F0' }]}>
-        <View style={styles.actionGroup}>
-          <Pressable onPress={() => void toggleLikedNews(item._id)} style={styles.iconButton} accessibilityLabel="Like news">
-            <Ionicons name={isLiked ? 'heart' : 'heart-outline'} size={22} color={isLiked ? '#EF4444' : textColor} />
-          </Pressable>
-          <Pressable onPress={() => void toggleSavedNews(item._id)} style={styles.iconButton} accessibilityLabel="Save news">
-            <Ionicons name={isSaved ? 'bookmark' : 'bookmark-outline'} size={21} color={isSaved ? ORANGE : textColor} />
-          </Pressable>
-        </View>
-        <View style={styles.actionGroup}>
-          <Pressable onPress={() => void shareWhatsapp()} disabled={whatsappSharing || sharing}
-            style={[styles.iconButton, styles.whatsappButton]} accessibilityLabel="Share to WhatsApp">
-            {whatsappSharing ? <ActivityIndicator color="#FFF" size="small" /> : <Ionicons name="logo-whatsapp" size={22} color="#FFF" />}
-          </Pressable>
-          <Pressable onPress={() => void onShare()} disabled={whatsappSharing || sharing}
-            style={styles.iconButton} accessibilityLabel="Share news">
-            {sharing ? <ActivityIndicator size="small" color={textColor} /> : <Ionicons name="share-social-outline" size={22} color={textColor} />}
-          </Pressable>
-        </View>
-      </View>
-
       {images.length > 0 && (
         <View style={[styles.hero, { width: articleWidth, height: mediaHeight }]}>
           <ScrollView horizontal pagingEnabled bounces={false} directionalLockEnabled scrollEnabled={active && !transitioning}
@@ -297,15 +286,14 @@ function ReaderStory({ item, height, active, transitioning, index, total, positi
               Math.max(0, Math.round(e.nativeEvent.contentOffset.x / Math.max(1, articleWidth)))))}>
             {images.map((image, index) => (
               <Pressable key={`${image.url}-${index}`} onPress={() => { setImageIndex(index); setPreviewVisible(true); }}>
-                <Image source={{ uri: getMediaUrl(image.url) }}
+                <Image source={failedImages.includes(image.url) ? fallbackSource : { uri: getMediaUrl(image.url) }}
                   style={{ width: articleWidth, height: mediaHeight }} contentFit="contain"
                   cachePolicy="memory-disk" transition={0} priority={active ? "high" : "normal"}
-                  onLoad={(e: any) => {
-                    const w = Number(e?.source?.width || 0);
-                    const h = Number(e?.source?.height || 0);
-                    if (w > 0 && h > 0) setImageRatios((prev) =>
-                      prev[image.url] === w / h ? prev : { ...prev, [image.url]: w / h });
-                  }} />
+                  onLoad={({ source }) => {
+                    const ratio = source.width / source.height;
+                    if (Number.isFinite(ratio) && ratio > 0) setImageRatios(prev => prev[image.url] === ratio ? prev : { ...prev, [image.url]: ratio });
+                  }}
+                  onError={() => setFailedImages(prev => prev.includes(image.url) ? prev : [...prev, image.url])} />
               </Pressable>
             ))}
           </ScrollView>
@@ -319,30 +307,93 @@ function ReaderStory({ item, height, active, transitioning, index, total, positi
           </Pressable>
         </View>
       )}
-      {videos.map((media, index) => active ? (
-        <ReaderVideo key={`${item._id}-${media.url}-${index}`} uri={getMediaUrl(media.url)}
-          height={videoHeight} active={!transitioning} />
-      ) : <View key={`${item._id}-${media.url}-${index}`} style={[styles.videoWrap, { height: videoHeight }]} />)}
+      {!images.length && videos.length > 0 && renderVideo(videos[0], 0)}
+      {!images.length && !videos.length && (
+        <View style={[styles.hero, { width: articleWidth, height: placeholderHeight }]}>
+          <Image source={fallbackSource} style={{ width: '100%', height: '100%' }}
+            contentFit="contain" contentPosition="center" />
+        </View>
+      )}
 
-        {!!item.description?.trim() && <RenderHTML contentWidth={Math.max(1, articleWidth)}
+      <View style={{ paddingHorizontal: 12, paddingTop: 10, paddingBottom: 18, flexGrow: 1 }}>
+        {!!item.title?.trim() && (
+          <View style={styles.titleRow}>
+            <Text style={[styles.articleTitle, { color: textColor, fontSize: Math.min(32, Math.max(21, Number(item.titleFontSize) || 24)), lineHeight: Math.round(Math.min(32, Math.max(21, Number(item.titleFontSize) || 24)) * 1.32) }]}>{item.title}</Text>
+            {!!titleLink && <Pressable onPress={() => void openExternal(titleLink)} style={styles.titleLink} accessibilityLabel="Open source">
+              <Ionicons name="open-outline" size={19} color={ORANGE} />
+            </Pressable>}
+          </View>
+        )}
+        {!!item.description?.trim() && <RenderHTML contentWidth={textWidth}
           source={{ html: item.description }}
           baseStyle={{ color: textColor, fontSize: Math.min(28, Math.max(17, Number(item.descriptionFontSize) || 18)), lineHeight: Math.round(Math.min(28, Math.max(17, Number(item.descriptionFontSize) || 18)) * 1.65), fontFamily: 'HindVadodara_400Regular' }}
           tagsStyles={{ p: { marginTop: 0, marginBottom: 16 }, a: { color: ORANGE, textDecorationLine: 'underline' } }} />}
         {!!item.content?.trim() && item.content?.trim() !== item.description?.trim() && <RenderHTML
-          contentWidth={Math.max(1, articleWidth)} source={{ html: item.content }}
+          contentWidth={textWidth} source={{ html: item.content }}
           baseStyle={{ color: textColor, fontSize: 18, lineHeight: 30, fontFamily: 'HindVadodara_400Regular' }}
           tagsStyles={{ p: { marginTop: 0, marginBottom: 16 }, a: { color: ORANGE, textDecorationLine: 'underline' } }} />}
+        {videos.slice(images.length ? 0 : 1).map((media, index) =>
+          renderVideo(media, index + (images.length ? 0 : 1)))}
         {otherMedia.length > 0 && <View style={styles.extraMedia}><MediaDisplay media={otherMedia} /></View>}
         {!!item.hashtags?.length && <Text style={styles.hashtags}>
           {item.hashtags.map((t) => t.startsWith('#') ? t : `#${t}`).join('  ')}
         </Text>}
+        <View style={{ marginTop: 14 }}>
+        <View style={styles.metadata}>
+          {item.isBreaking && <View style={styles.breakingPill}><Text style={styles.breakingText}>{item.breakingText || 'BREAKING'}</Text></View>}
+          {(item.categories?.length ? item.categories : item.category ? [item.category] : []).map((cat, index) => <Text key={cat._id || index} style={styles.category}>{cat.name}</Text>)}
+          {/* {!!item.publishedDate && <Text style={[styles.date, { color: mutedColor }]}>
+            {new Date(item.publishedDate).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}
+          </Text>} */}
+        </View>
+        {!!item.cities?.length && <View style={styles.locationRow}><Ionicons name="location-outline" size={15} color={ORANGE} /><Text style={[styles.date, { color: mutedColor }]}>{item.cities.map(city => city.name).join(' · ')}</Text></View>}
+        {!item.hideReporter && !!item.reporter?.name?.trim() && <View style={styles.byline}>{!!item.reporter.avatar && <Image source={{ uri: getMediaUrl(item.reporter.avatar) }} style={styles.avatar} />}<Text style={[styles.reporter, { color: mutedColor }]}>Reporter: {item.reporter.name.trim()}</Text></View>}
+        </View>
+      </View>
       </View>
     </Animated.ScrollView>
     </GestureDetector>
+      <View style={{ height: actionHeight, backgroundColor: bg, borderTopWidth: StyleSheet.hairlineWidth, borderColor: dark ? "#334155" : "#E2E8F0" }}>
+        <View style={{ flexDirection: "row", justifyContent: "space-between", paddingHorizontal: 12, paddingTop: 5 }}>
+         <Text style={{ color: mutedColor, fontSize: 12 }}>
+  {item.publishedDate
+    ? new Date(item.publishedDate).toLocaleString("en-IN", {
+        day: "2-digit",
+        month: "short",
+        year: "numeric",
+        hour: "2-digit",
+        minute: "2-digit",
+        hour12: true,
+      })
+    : ""}
+</Text>
+          <Text style={{ color: mutedColor, fontSize: 12 }}>{index + 1} of {total} Pages</Text>
+        </View>
+      <View style={[styles.actionsStrip, { backgroundColor: bg, borderBottomColor: dark ? '#334155' : '#E2E8F0' }]}>
+        <View style={styles.actionGroup}>
+          <Pressable onPress={() => void toggleLikedNews(item._id)} style={styles.iconButton} accessibilityLabel="Like news">
+            <Ionicons name={isLiked ? 'heart' : 'heart-outline'} size={22} color={isLiked ? '#EF4444' : textColor} />
+          </Pressable>
+          <Pressable onPress={() => void toggleSavedNews(item._id)} style={styles.iconButton} accessibilityLabel="Save news">
+            <Ionicons name={isSaved ? 'bookmark' : 'bookmark-outline'} size={21} color={isSaved ? ORANGE : textColor} />
+          </Pressable>
+        </View>
+          <Pressable onPress={() => void shareWhatsapp()} disabled={whatsappSharing || sharing}
+            style={[styles.iconButton, styles.whatsappButton]} accessibilityLabel="Share to WhatsApp">
+            {whatsappSharing ? <ActivityIndicator color="#FFF" size="small" /> : <Ionicons name="logo-whatsapp" size={22} color="#FFF" />}
+          </Pressable>
+        <View style={[styles.actionGroup, { width: 90, justifyContent: "flex-end" }]}>
+          <Pressable onPress={() => void onShare()} disabled={whatsappSharing || sharing}
+            style={styles.iconButton} accessibilityLabel="Share news">
+            {sharing ? <ActivityIndicator size="small" color={textColor} /> : <Ionicons name="share-social-outline" size={22} color={textColor} />}
+          </Pressable>
+        </View>
+      </View>
+
+      </View>
       {captureImages.length > 0 && <View pointerEvents="none" style={{ position: 'absolute', left: -12000, top: 0, width: 1080 }}>
         <View ref={captureView} collapsable={false}>
           <BrandedShareImage imageUri={captureImages[0]} fallbackImageUris={captureImages.slice(1)}
-            imageHeight={images.length && imageRatios[images[0].url] ? Math.min(1800, Math.round(972 / imageRatios[images[0].url])) : 850}
             title={item.title} description={(item.description || item.content || '').replace(/<[^>]*>/g, '')}
             titleColor={item.titleColor || '#111111'} titleFontSize={Number(item.titleFontSize) || 20}
             descriptionFontSize={Number(item.descriptionFontSize) || 14} publishedDate={item.publishedDate}
@@ -366,6 +417,10 @@ function ReaderPage({ item, height, active, transitioning, animation, background
     const d = Math.max(-1, Math.min(1, index - position.value));
     const a = Math.abs(d);
     if (reducedMotion) return { opacity: 1, transform: [{ translateY: d * height }] };
+    if (animation === 'reveal') return {
+      opacity: interpolate(a, [0, 0.8, 1], [1, 1, 0], Extrapolation.CLAMP),
+      transform: [{ translateY: d * height * 0.86 }, { scale: interpolate(a, [0, .45, 1], [1, .86, .58], Extrapolation.CLAMP) }],
+    };
     if (animation === 'zoom') return {
       opacity: interpolate(a, [0, 1], [1, 0], Extrapolation.CLAMP),
       transform: [{ translateY: d * height * 0.48 }, { scale: d > 0 ? 1 + a * 0.12 : 1 - a * 0.30 }],
@@ -382,16 +437,29 @@ function ReaderPage({ item, height, active, transitioning, animation, background
   }, [animation, height, index, reducedMotion]);
   return <Animated.View pointerEvents={active ? 'auto' : 'none'}
     accessibilityElementsHidden={!active} importantForAccessibility={active ? 'auto' : 'no-hide-descendants'}
-    style={[StyleSheet.absoluteFillObject, { backgroundColor: background, overflow: 'hidden', borderRadius: 18,
+    style={[StyleSheet.absoluteFillObject, { backgroundColor: background, overflow: 'hidden', borderRadius: 0,
       zIndex: active ? (animation === 'zoom' ? 1 : 2) : (animation === 'zoom' ? 2 : 1), backfaceVisibility: 'hidden' }, style]}>
     <ReaderStory item={item} height={height} active={active} transitioning={transitioning} {...gestureProps} />
   </Animated.View>;
 }
 
 export default function NewsReaderScreen() {
-  const { id } = useLocalSearchParams<{ id?: string | string[] }>();
+  const { id, source } = useLocalSearchParams<{ id?: string | string[]; source?: string }>();
   const requestedId = Array.isArray(id) ? id[0] : id;
   const news = useAppStore((s) => s.news);
+  const savedIds = useAppStore((s) => s.savedNews);
+  const [savedSource] = useState(() => source === 'saved' ? [...savedIds] : null);
+  const [savedExtra, setSavedExtra] = useState<NewsItem[]>([]);
+  const [savedReady, setSavedReady] = useState(!savedSource);
+  const initialNews = useRef(news).current;
+  useEffect(() => {
+    if (!savedSource) return;
+    let cancelled = false;
+    void Promise.allSettled(savedSource.filter(id => !initialNews.some(n => n._id === id)).map(id => api.getNewsById(id))).then(results => {
+      if (!cancelled) { setSavedExtra(results.flatMap(r => r.status === 'fulfilled' && r.value ? [r.value] : [])); setSavedReady(true); }
+    });
+    return () => { cancelled = true; };
+  }, [savedSource, initialNews]);
   const theme = useAppStore((s) => s.theme);
   const trackNewsView = useAppStore((s) => s.trackNewsView);
   const fetchSettings = useAppStore((s) => s.fetchSettings);
@@ -432,9 +500,10 @@ export default function NewsReaderScreen() {
   const viewed = useRef(new Set<string>());
   const insets = useSafeAreaInsets();
 
-  const requestedInFeed = !!requestedId && news.some(n => n._id === requestedId);
+  const requestedInFeed = !!requestedId && (savedSource ? initialNews : news).some(n => n._id === requestedId);
   useEffect(() => {
-    if (!requestedId || requestedInFeed) { setLoading(false); setLoadError(false); return; }
+    if (!savedReady) return;
+    if (!requestedId || requestedInFeed || savedExtra.some(n => n._id === requestedId)) { setLoading(false); setLoadError(false); return; }
     let cancelled = false;
     setLoading(true); setLoadError(false);
     api.getNewsById(requestedId)
@@ -442,13 +511,14 @@ export default function NewsReaderScreen() {
       .catch(() => { if (!cancelled) setLoadError(true); })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
-  }, [requestedId, requestedInFeed]);
+  }, [requestedId, requestedInFeed, savedReady, savedExtra]);
 
   const stories = useMemo(() => {
-    const filtered = news.filter(canDisplay);
+    if (!savedReady) return [];
+    const filtered = (savedSource ? savedSource.map(id => initialNews.find(n => n._id === id) || savedExtra.find(n => n._id === id) || (fallbackNews?._id === id ? fallbackNews : undefined)).filter((n): n is NewsItem => !!n) : news).filter(canDisplay);
     return fallbackNews && fallbackNews._id === requestedId && canDisplay(fallbackNews) && !filtered.some((n) => n._id === fallbackNews._id)
       ? [fallbackNews, ...filtered] : filtered;
-  }, [news, fallbackNews, requestedId]);
+  }, [news, fallbackNews, requestedId, savedSource, savedExtra, savedReady, initialNews]);
   const startIndex = useMemo(() => Math.max(0, stories.findIndex((n) => n._id === requestedId)), [stories, requestedId]);
 
   useLayoutEffect(() => {
@@ -479,11 +549,10 @@ export default function NewsReaderScreen() {
     });
   };
 
-  const background = isDark ? '#111827' : '#FFFEFC';
+  const background = isDark ? '#111827' : '#FFFFFF';
   const foreground = isDark ? '#F8FAFC' : '#0F172A';
   return (
     <View style={[styles.screen, { backgroundColor: background, paddingTop: insets.top, paddingBottom: insets.bottom }]}>
-      <StatusBar style={isDark ? 'light' : 'dark'} backgroundColor={background} />
       {/* Header is in normal layout, fully BELOW status bar, not overlaid on content. */}
       <View style={[styles.header, { backgroundColor: background, borderBottomColor: isDark ? '#334155' : '#E2E8F0' }]}>
         <Pressable onPress={() => router.back()} style={styles.headerButton} accessibilityLabel="Back to Home">
@@ -498,7 +567,7 @@ export default function NewsReaderScreen() {
         const h = Math.round(e.nativeEvent.layout.height);
         if (h !== pageHeight) setPageHeight(h);
       }}>
-        {loading && !stories.some(s => s._id === requestedId) ? (
+        {(!savedReady || loading) && !stories.some(s => s._id === requestedId) ? (
           <View style={styles.center}><ActivityIndicator size="large" color={ORANGE} /></View>
         ) : loadError && !stories.some(s => s._id === requestedId) ? (
           <View style={styles.center}><Text style={{ color: foreground }}>This news could not be loaded.</Text></View>
@@ -558,19 +627,19 @@ const styles = StyleSheet.create({
   header: { height: 54, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 10, borderBottomWidth: StyleSheet.hairlineWidth },
   headerButton: { width: 46, height: 46, justifyContent: 'center', alignItems: 'center' },
   headerTitle: { flex: 1, fontWeight: '800', fontSize: 18, marginLeft: 6 },
-  articleScroll: { flex: 1 }, hero: { overflow: 'hidden', backgroundColor: '#0B1220', justifyContent: 'center', borderRadius: 16, marginBottom: 22 },
-  videoWrap: { width: '100%', backgroundColor: '#0B1220', overflow: 'hidden', borderRadius: 16, marginBottom: 22 },
+  articleScroll: { flex: 1 }, hero: { overflow: 'hidden', backgroundColor: '#0B1220', justifyContent: 'center', borderRadius: 0, marginBottom: 0 },
+  videoWrap: { width: '100%', backgroundColor: '#0B1220', overflow: 'hidden', borderRadius: 0, marginBottom: 0 },
   imageCounter: { position: 'absolute', right: 14, bottom: 12, paddingHorizontal: 11, paddingVertical: 5, borderRadius: 15, backgroundColor: '#0009' },
   imageCounterText: { fontSize: 12, fontWeight: '700', color: '#FFF' },
   expandImage: { position: 'absolute', top: 12, right: 12, backgroundColor: '#0009', borderRadius: 20, padding: 7 },
-  actionsStrip: { minHeight: 52, marginBottom: 20, paddingHorizontal: 0, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderBottomWidth: 0 },
+  actionsStrip: { minHeight: 52, marginBottom: 0, paddingHorizontal: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderBottomWidth: 0 },
   actionGroup: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   iconButton: { width: 41, height: 39, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
-  whatsappButton: { backgroundColor: '#25D366' },
-  articleBody: { width: '100%', maxWidth: 720, alignSelf: 'center', paddingHorizontal: 20, paddingTop: 20, paddingBottom: 24, flexGrow: 1 },
+  whatsappButton: { backgroundColor: '#25D366', width: 48, height: 48, borderRadius: 24 },
+  articleBody: { width: '100%', maxWidth: 720, alignSelf: 'center', paddingHorizontal: 0, paddingTop: 0, paddingBottom: 0, flexGrow: 1 },
   editorialRule: { height: StyleSheet.hairlineWidth, marginTop: 18 },
   locationRow: { flexDirection: 'row', alignItems: 'center', gap: 5, marginBottom: 10 },
-  byline: { flexDirection: 'row', alignItems: 'center', gap: 9, marginTop: 5 },
+  byline: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 7, marginTop: 8, paddingVertical: 4 },
   avatar: { width: 34, height: 34, borderRadius: 17 },
   metadata: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 10 },
   breakingPill: { paddingHorizontal: 9, paddingVertical: 4, borderRadius: 5, backgroundColor: '#E11D48' },
@@ -578,7 +647,7 @@ const styles = StyleSheet.create({
   category: { color: ORANGE, fontWeight: '800', fontSize: 12 }, date: { fontWeight: '500', fontSize: 11 },
   titleRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 8, marginBottom: 8 },
   articleTitle: { fontFamily: 'HindVadodara_700Bold', letterSpacing: -0.4, flex: 1 }, titleLink: { padding: 5, marginTop: 4 },
-  reporter: { fontSize: 13, fontWeight: '600', flexShrink: 1 }, extraMedia: { marginVertical: 14 },
+  reporter: { fontSize: 13, fontWeight: '700', flexShrink: 1, textAlign: 'right' }, extraMedia: { marginVertical: 14 },
   hashtags: { marginTop: 8, color: ORANGE, lineHeight: 24 },
   bottomNavigation: { minHeight: 47, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 12, borderTopWidth: StyleSheet.hairlineWidth },
   navControl: { flexDirection: 'row', alignItems: 'center', padding: 4, gap: 2 }, disabled: { opacity: 0.32 },

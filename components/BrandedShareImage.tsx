@@ -128,6 +128,7 @@ function ShareImageContent({
   const currentImage = candidates[Math.min(imageIndex, candidates.length - 1)];
   const [logoFailed, setLogoFailed] = useState(false);
   const [mainImageLoaded, setMainImageLoaded] = useState(false);
+  const [naturalHeight, setNaturalHeight] = useState<number | null>(null);
   const [logoLoaded, setLogoLoaded] = useState(false);
   const readyReportedRef = useRef(false);
   const readyCallbackRef = useRef(onReady);
@@ -192,7 +193,7 @@ function ShareImageContent({
         <View
           style={[
             styles.imageWrapper,
-            currentImage !== imageUri ? { height: 850 } : imageHeight ? { height: imageHeight } : null,
+            { height: Math.min(2200, naturalHeight ?? (currentImage === imageUri ? imageHeight || 547 : 547)) },
           ]}
         >
           <Image
@@ -203,12 +204,14 @@ function ShareImageContent({
                 : { uri: currentImage }
             }
             style={styles.mainImage}
-            contentFit={
-              currentImage === "breaking_placeholder" ? "cover" : "contain"
-            }
-            onLoad={() => setMainImageLoaded(true)}
+            contentFit="contain"
+            onLoad={(event) => {
+              const { width, height } = event.source;
+              if (width > 0 && height > 0) setNaturalHeight(Math.max(1, Math.round(972 * height / width)));
+              setMainImageLoaded(true);
+            }}
             onError={() => {
-              if (imageIndex < candidates.length - 1) setImageIndex(index => Math.max(index, imageIndex + 1));
+              if (imageIndex < candidates.length - 1) { setNaturalHeight(null); setMainImageLoaded(false); setImageIndex(index => Math.max(index, imageIndex + 1)); }
               else setMainImageLoaded(true);
             }}
           />
@@ -294,29 +297,29 @@ const styles = StyleSheet.create({
     elevation: 8,
   },
   cardHeader: {
-    height: 184,
-    flexDirection: "row",
+    minHeight: 132,
+    flexDirection: "column",
     alignItems: "center",
-    justifyContent: "space-between",
+    justifyContent: "center",
+    paddingVertical: 16,
     paddingHorizontal: 42,
     backgroundColor: "#FFFFFF",
   },
   logoBox: {
-    width: 620,
-    height: 160,
-    alignItems: "flex-start",
+    width: "100%",
+    height: 110,
+    alignItems: "center",
     justifyContent: "center",
-    paddingLeft: 6,
   },
   logo: {
-    width: 540,
-    height: 160,
+    width: 420,
+    height: 110,
     borderRadius: 14,
-    alignSelf: 'flex-start',
+    alignSelf: 'center',
   },
   breakingBox: {
-    width: 268,
-    minHeight: 112,
+    width: "100%",
+    minHeight: 66,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -393,7 +396,8 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     justifyContent: "flex-end",
     paddingHorizontal: 48,
-    paddingBottom: 40,
+    paddingTop: 18,
+    paddingBottom: 32,
   },
   reporterText: {
     color: "#64748B",

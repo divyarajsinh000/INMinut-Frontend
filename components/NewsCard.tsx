@@ -25,7 +25,7 @@ import RenderHTML from "react-native-render-html";
 import { router } from "expo-router";
 import FullScreenImageViewer from "@/components/FullScreenImageViewer";
 import MediaDisplay from "@/components/MediaDisplay";
-import { shareNewsDirect, shareSingleMediaFile } from "@/utils/share";
+import { shareNewsDirect } from "@/utils/share";
 import { getImageMedia, getMediaUrl } from "@/utils/media";
 import { captureRef } from "react-native-view-shot";
 let Share: any;
@@ -95,10 +95,11 @@ const normalizeExternalUrl = (value: unknown) => {
 
 function NewsCard({
   item,
-  onOpen,
+  onOpen: onOpenProp,
   onMediaLayout,
   onActionsLayout,
 }: NewsCardProps) {
+  const onOpen = onOpenProp || (() => router.push({ pathname: "/news/reader", params: { id: item._id } }));
   const toggleSavedNews = useAppStore(s => s.toggleSavedNews);
   const toggleLikedNews = useAppStore(s => s.toggleLikedNews);
   const trackNewsShare = useAppStore(s => s.trackNewsShare);
@@ -1106,9 +1107,12 @@ onError={(event) => {
           </View>
         )}
 
-        {onOpen && !!item.content?.trim() && !item.description?.trim() && (
-          <Pressable onPress={onOpen} style={styles.descriptionMoreButton}><Text style={styles.descriptionMoreText}>Read full story</Text><Ionicons name="chevron-forward" size={15} color={AppPalette.brightOrange} /></Pressable>
-        )}
+        <Pressable onPress={onOpen} accessibilityRole="button" accessibilityLabel="Open reader mode"
+          style={{ flexDirection: "row", alignItems: "center", alignSelf: "flex-start", gap: 7, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 10, backgroundColor: isDark ? "#35251D" : "#FFF7ED", marginVertical: 8 }}>
+          <Ionicons name="book-outline" size={17} color={AppPalette.brightOrange} />
+          <Text style={styles.descriptionMoreText}>Reader Mode</Text>
+          <Ionicons name="chevron-forward" size={15} color={AppPalette.brightOrange} />
+        </Pressable>
 
         {!!nonImageMedia.length && (
           <View style={styles.inlineMediaWrap}>
@@ -1265,13 +1269,6 @@ onError={(event) => {
             <BrandedShareImage
               imageUri={shareImageUri}
               fallbackImageUris={captureFallbacks}
-              imageHeight={
-                shareImageUri === "breaking_placeholder"
-                  ? 850
-                  : !images.some(image => getMediaUrl(image.url) === shareImageUri)
-                    ? 850
-                    : Math.round(972 / (imageRatios[images[0]?.url] || 1.35))
-              }
               title={item.title}
               description={plainDescription}
               titleColor={item.titleColor || "#111111"}
