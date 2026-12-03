@@ -31,7 +31,8 @@ import { captureRef } from "react-native-view-shot";
 let Share: any;
 if (Platform.OS !== "web") {
   try {
-    Share = require("react-native-share").default || require("react-native-share");
+    Share =
+      require("react-native-share").default || require("react-native-share");
   } catch {
     // react-native-share is not available in Expo Go; use a development build.
     Share = null;
@@ -99,12 +100,16 @@ function NewsCard({
   onMediaLayout,
   onActionsLayout,
 }: NewsCardProps) {
-  const onOpen = onOpenProp || (() => router.push({ pathname: "/news/reader", params: { id: item._id } }));
-  const toggleSavedNews = useAppStore(s => s.toggleSavedNews);
-  const toggleLikedNews = useAppStore(s => s.toggleLikedNews);
-  const trackNewsShare = useAppStore(s => s.trackNewsShare);
-  const settings = useAppStore(s => s.settings);
-  const setSearchQuery = useAppStore(s => s.setSearchQuery);
+  const [failedAvatar, setFailedAvatar] = useState("");
+  const avatarUri = getMediaUrl(item.reporter?.avatar);
+  const onOpen =
+    onOpenProp ||
+    (() => router.push({ pathname: "/news/reader", params: { id: item._id } }));
+  const toggleSavedNews = useAppStore((s) => s.toggleSavedNews);
+  const toggleLikedNews = useAppStore((s) => s.toggleLikedNews);
+  const trackNewsShare = useAppStore((s) => s.trackNewsShare);
+  const settings = useAppStore((s) => s.settings);
+  const setSearchQuery = useAppStore((s) => s.setSearchQuery);
   const mediaRef = useRef<View>(null);
   const imageScrollRef = useRef<ScrollView>(null);
   const actionsRef = useRef<View>(null);
@@ -132,22 +137,21 @@ function NewsCard({
       }, 350);
     }
   };
-  const isSaved = useAppStore(s => s.savedNews.includes(item._id));
-  const isLiked = useAppStore(s => s.likedNews.includes(item._id));
-const allCategories = useAppStore((s) => s.categories);
+  const isSaved = useAppStore((s) => s.savedNews.includes(item._id));
+  const isLiked = useAppStore((s) => s.likedNews.includes(item._id));
+  const allCategories = useAppStore((s) => s.categories);
 
-const [failedImages, setFailedImages] = useState<string[]>([]);
-const [loadedImages, setLoadedImages] = useState<string[]>([]);
-const [imageRetryKey, setImageRetryKey] = useState(0);
+  const [failedImages, setFailedImages] = useState<string[]>([]);
+  const [loadedImages, setLoadedImages] = useState<string[]>([]);
+  const [imageRetryKey, setImageRetryKey] = useState(0);
 
-const originalImages = getImageMedia(item.media || []);
+  const originalImages = getImageMedia(item.media || []);
 
-const images = originalImages.filter(
-  (image) => !failedImages.includes(getMediaUrl(image.url)),
-);
+  const images = originalImages.filter(
+    (image) => !failedImages.includes(getMediaUrl(image.url)),
+  );
 
-const allImagesFailed =
-  originalImages.length > 0 && images.length === 0;
+  const allImagesFailed = originalImages.length > 0 && images.length === 0;
   const nonImageMedia = (item.media || []).filter(
     (m) => !!m.url && m.type !== "image",
   );
@@ -171,22 +175,22 @@ const allImagesFailed =
   const [renderedLines, setRenderedLines] = useState<any[]>([]);
   const blinkAnim = useRef(new Animated.Value(1)).current;
 
-useEffect(() => {
-  setRenderedLines([]);
-  setDescriptionExpanded(false);
-  setActiveImageIndex(0);
-  setImageRatios({});
-  setFailedImages([]);
-  setLoadedImages([]);
-  setImageRetryKey(0);
-  setPreviewVisible(false);
-  setPreviewIndex(0);
+  useEffect(() => {
+    setRenderedLines([]);
+    setDescriptionExpanded(false);
+    setActiveImageIndex(0);
+    setImageRatios({});
+    setFailedImages([]);
+    setLoadedImages([]);
+    setImageRetryKey(0);
+    setPreviewVisible(false);
+    setPreviewIndex(0);
 
-  imageScrollRef.current?.scrollTo({
-    x: 0,
-    animated: false,
-  });
-}, [item._id]);
+    imageScrollRef.current?.scrollTo({
+      x: 0,
+      animated: false,
+    });
+  }, [item._id]);
 
   useEffect(() => {
     if (item.isBreaking && item.isBreakingBlink) {
@@ -217,8 +221,13 @@ useEffect(() => {
     }
   };
 
-  const stripHtml = (html: string) => {
-    return (html || "").replace(/<[^>]*>?/gm, "");
+  const stripHtml = (html?: string) => {
+    return (html || "")
+      .replace(/<[^>]*>/g, " ")
+      .replace(/&amp;/gi, "&")
+      .replace(/&nbsp;|&#160;|&#xA0;|\u00A0/gi, " ")
+      .replace(/\s+/g, " ")
+      .trim();
   };
   const plainDescription = stripHtml(item.description || "");
   const colorScheme = useColorScheme();
@@ -285,7 +294,8 @@ useEffect(() => {
     }
 
     const visibleText = displayText.replace(/\s+/g, " ").trim();
-    const segments: Array<{ text: string; isLink: boolean; href?: string }> = [];
+    const segments: Array<{ text: string; isLink: boolean; href?: string }> =
+      [];
     let cursor = 0;
 
     for (const match of linkMatches) {
@@ -298,8 +308,14 @@ useEffect(() => {
       const before = visibleText.slice(cursor, index);
       if (before) segments.push({ text: before, isLink: false });
 
-      const href = match[0].match(/\bhref\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i);
-      segments.push({ text: linkText, isLink: true, href: href?.[1] || href?.[2] || href?.[3] });
+      const href = match[0].match(
+        /\bhref\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i,
+      );
+      segments.push({
+        text: linkText,
+        isLink: true,
+        href: href?.[1] || href?.[2] || href?.[3],
+      });
       cursor = index + linkText.length;
     }
 
@@ -327,50 +343,41 @@ useEffect(() => {
     const minHeight = 210;
     const maxHeight = Math.round(mediaWidth * 2.15);
 
-    return Math.round(
-      Math.min(maxHeight, Math.max(minHeight, naturalHeight)),
-    );
+    return Math.round(Math.min(maxHeight, Math.max(minHeight, naturalHeight)));
   };
 
   const activeImageHeight =
     images.length > 0
       ? getImageHeight(images[Math.min(activeImageIndex, images.length - 1)])
       : 0;
-const handleImageError = (
-  media: MediaItem,
-  error: unknown,
-) => {
-  const imageUrl = getMediaUrl(media.url);
+  const handleImageError = (media: MediaItem, error: unknown) => {
+    const imageUrl = getMediaUrl(media.url);
 
-  if (__DEV__) {
-    console.warn("News image failed:", {
-      newsId: item._id,
-      imageUrl,
-      error,
-    });
-  }
+    if (__DEV__) {
+      console.warn("News image failed:", {
+        newsId: item._id,
+        imageUrl,
+        error,
+      });
+    }
 
-  setFailedImages((prev) =>
-    prev.includes(imageUrl)
-      ? prev
-      : [...prev, imageUrl],
-  );
+    setFailedImages((prev) =>
+      prev.includes(imageUrl) ? prev : [...prev, imageUrl],
+    );
 
-  setLoadedImages((prev) =>
-    prev.filter((url) => url !== imageUrl),
-  );
+    setLoadedImages((prev) => prev.filter((url) => url !== imageUrl));
 
-  setActiveImageIndex(0);
-  setPreviewVisible(false);
-  setPreviewIndex(0);
-};
+    setActiveImageIndex(0);
+    setPreviewVisible(false);
+    setPreviewIndex(0);
+  };
 
-const retryNewsImages = () => {
-  setFailedImages([]);
-  setLoadedImages([]);
-  setActiveImageIndex(0);
-  setImageRetryKey((prev) => prev + 1);
-};
+  const retryNewsImages = () => {
+    setFailedImages([]);
+    setLoadedImages([]);
+    setActiveImageIndex(0);
+    setImageRetryKey((prev) => prev + 1);
+  };
 
   const handleImageLoad = (media: MediaItem, event: any) => {
     const width =
@@ -452,7 +459,10 @@ const retryNewsImages = () => {
       : `file://${capturedUri}`;
 
     if (!Share) {
-      Alert.alert("Share", "Sharing is not available in Expo Go. Please use a development build.");
+      Alert.alert(
+        "Share",
+        "Sharing is not available in Expo Go. Please use a development build.",
+      );
       return false;
     }
     const result = await Share.open({
@@ -471,7 +481,7 @@ const retryNewsImages = () => {
     lines.push(`View Post : ${newsLink}`);
     lines.push(``);
     lines.push(`Download App : ${PLAY_STORE_LINK}`);
-    return lines.join('\n');
+    return lines.join("\n");
   };
 
   const buildWhatsAppMessage = () => buildShareMessage();
@@ -510,7 +520,10 @@ const retryNewsImages = () => {
       const message = buildWhatsAppMessage();
 
       if (!Share) {
-        Alert.alert("Share", "WhatsApp sharing is not available in Expo Go. Please use a development build.");
+        Alert.alert(
+          "Share",
+          "WhatsApp sharing is not available in Expo Go. Please use a development build.",
+        );
         return;
       }
       const result = await Share.shareSingle({
@@ -602,48 +615,42 @@ const retryNewsImages = () => {
     setPreviewIndex(index);
     setPreviewVisible(true);
   };
-const rawCategories = item.categories?.length
-  ? item.categories
-  : item.category
-    ? [item.category]
-    : [];
+  const rawCategories = item.categories?.length
+    ? item.categories
+    : item.category
+      ? [item.category]
+      : [];
 
-const displayCategories = rawCategories
-  .map((category) => {
-    if (!category) return null;
+  const displayCategories = rawCategories
+    .map((category) => {
+      if (!category) return null;
 
-    const categoryId =
-      typeof category === "string"
-        ? category
-        : category._id;
+      const categoryId = typeof category === "string" ? category : category._id;
 
-    const storeCategory = allCategories.find(
-      (cat) => cat._id === categoryId,
+      const storeCategory = allCategories.find((cat) => cat._id === categoryId);
+
+      const resolvedCategory =
+        typeof category === "string"
+          ? storeCategory
+          : {
+              ...storeCategory,
+              ...category,
+              name: category.name?.trim() || storeCategory?.name,
+            };
+
+      if (!resolvedCategory?.name?.trim()) {
+        return null;
+      }
+
+      return resolvedCategory;
+    })
+    .filter(
+      (category): category is NonNullable<typeof category> => category !== null,
     );
-
-    const resolvedCategory =
-      typeof category === "string"
-        ? storeCategory
-        : {
-            ...storeCategory,
-            ...category,
-            name:
-              category.name?.trim() ||
-              storeCategory?.name,
-          };
-
-    if (!resolvedCategory?.name?.trim()) {
-      return null;
-    }
-
-    return resolvedCategory;
-  })
-  .filter(
-    (category): category is NonNullable<typeof category> =>
-      category !== null,
-  );
   return (
-    <View
+    <Pressable
+      onPress={onOpen}
+      accessible={false}
       onLayout={(event) => {
         const nextWidth = Math.round(event.nativeEvent.layout.width);
         if (nextWidth > 0 && Math.abs(nextWidth - cardWidth) > 1) {
@@ -665,17 +672,22 @@ const displayCategories = rawCategories
             }
             handleMediaLayout();
           }}
-          style={[styles.imageWrap, { height: activeImageHeight, backgroundColor: isDark ? "#1E293B" : "#F1F5F9" }]}
+          style={[
+            styles.imageWrap,
+            {
+              height: activeImageHeight,
+              backgroundColor: isDark ? "#1E293B" : "#F1F5F9",
+            },
+          ]}
         >
           <ScrollView
-             key={JSON.stringify([
-    item._id,
-    imageRetryKey,
-    images.map((image) => image.url),
-  ])}
-  ref={imageScrollRef}
-  horizontal
-           
+            key={JSON.stringify([
+              item._id,
+              imageRetryKey,
+              images.map((image) => image.url),
+            ])}
+            ref={imageScrollRef}
+            horizontal
             bounces={false}
             overScrollMode="never"
             nestedScrollEnabled
@@ -715,50 +727,48 @@ const displayCategories = rawCategories
                 ]}
               >
                 <Image
-  source={{ uri: getMediaUrl(media.url) }}
-  style={[
-    styles.image,
-    {
-      width: mediaWidth,
-      height: activeImageHeight,
-    },
-  ]}
-  contentFit="cover"
-  contentPosition="center"
-  transition={0}
-  cachePolicy="memory-disk"
-  priority={index === activeImageIndex ? "high" : "normal"}
-onLoad={(event) => {
-  handleImageLoad(media, event);
-  const url = getMediaUrl(media.url);
+                  source={{ uri: getMediaUrl(media.url) }}
+                  style={[
+                    styles.image,
+                    {
+                      width: mediaWidth,
+                      height: activeImageHeight,
+                    },
+                  ]}
+                  contentFit="cover"
+                  contentPosition="center"
+                  transition={0}
+                  cachePolicy="memory-disk"
+                  priority={index === activeImageIndex ? "high" : "normal"}
+                  onLoad={(event) => {
+                    handleImageLoad(media, event);
+                    const url = getMediaUrl(media.url);
 
-  setLoadedImages((prev) =>
-    prev.includes(url)
-      ? prev
-      : [...prev, url],
-  );
-}}
-onError={(event) => {
-  handleImageError(media, event.error);
-}}
-/>
+                    setLoadedImages((prev) =>
+                      prev.includes(url) ? prev : [...prev, url],
+                    );
+                  }}
+                  onError={(event) => {
+                    handleImageError(media, event.error);
+                  }}
+                />
 
-{!loadedImages.includes(getMediaUrl(media.url)) && (
-  <View
-    pointerEvents="none"
-    style={[
-      styles.imageLoadingOverlay,
-      {
-        backgroundColor: "transparent",
-      },
-    ]}
-  >
-    <ActivityIndicator
-      size="small"
-      color={AppPalette.brightOrange}
-    />
-  </View>
-)}
+                {!loadedImages.includes(getMediaUrl(media.url)) && (
+                  <View
+                    pointerEvents="none"
+                    style={[
+                      styles.imageLoadingOverlay,
+                      {
+                        backgroundColor: "transparent",
+                      },
+                    ]}
+                  >
+                    <ActivityIndicator
+                      size="small"
+                      color={AppPalette.brightOrange}
+                    />
+                  </View>
+                )}
               </TouchableOpacity>
             ))}
           </ScrollView>
@@ -789,14 +799,18 @@ onError={(event) => {
             </Animated.View>
           )}
 
-
-
           {images.length > 1 && (
             <View style={styles.imageDots}>
               {images.map((_, index) => (
                 <Pressable
                   key={index}
-                  onPress={() => { setActiveImageIndex(index); imageScrollRef.current?.scrollTo({ x: index * mediaWidth, animated: true }); }}
+                  onPress={() => {
+                    setActiveImageIndex(index);
+                    imageScrollRef.current?.scrollTo({
+                      x: index * mediaWidth,
+                      animated: true,
+                    });
+                  }}
                   style={[
                     styles.imageDot,
                     index === activeImageIndex && styles.imageDotActive,
@@ -808,105 +822,100 @@ onError={(event) => {
         </View>
       ) : null}
 
-{allImagesFailed && (
-  <TouchableOpacity
-    onPress={retryNewsImages}
-    activeOpacity={0.8}
-    accessibilityRole="button"
-    accessibilityLabel="Retry loading news images"
-    style={[
-      styles.imageRetryBar,
-      {
-        backgroundColor: "transparent",
-        borderBottomColor: isDark
-          ? "#334155"
-          : "#E2E8F0",
-      },
-    ]}
-  >
-    <Ionicons
-      name="image-outline"
-      size={16}
-      color={isDark ? "#94A3B8" : "#64748B"}
-    />
+      {allImagesFailed && (
+        <TouchableOpacity
+          onPress={retryNewsImages}
+          activeOpacity={0.8}
+          accessibilityRole="button"
+          accessibilityLabel="Retry loading news images"
+          style={[
+            styles.imageRetryBar,
+            {
+              backgroundColor: "transparent",
+              borderBottomColor: isDark ? "#334155" : "#E2E8F0",
+            },
+          ]}
+        >
+          <Ionicons
+            name="image-outline"
+            size={16}
+            color={isDark ? "#94A3B8" : "#64748B"}
+          />
 
-    <Text
-      style={[
-        styles.imageRetryText,
-        {
-          color: isDark ? "#94A3B8" : "#64748B",
-        },
-      ]}
-    >
-      Image unavailable
-    </Text>
+          <Text
+            style={[
+              styles.imageRetryText,
+              {
+                color: isDark ? "#94A3B8" : "#64748B",
+              },
+            ]}
+          >
+            Image unavailable
+          </Text>
 
-    <View style={styles.imageRetryAction}>
-      <Ionicons
-        name="refresh-outline"
-        size={15}
-        color={AppPalette.brightOrange}
-      />
+          <View style={styles.imageRetryAction}>
+            <Ionicons
+              name="refresh-outline"
+              size={15}
+              color={AppPalette.brightOrange}
+            />
 
-      <Text
-        style={{
-          fontSize: 12,
-          fontWeight: "700",
-          color: AppPalette.brightOrange,
-        }}
-      >
-        Retry
-      </Text>
-    </View>
-  </TouchableOpacity>
-)}
+            <Text
+              style={{
+                fontSize: 12,
+                fontWeight: "700",
+                color: AppPalette.brightOrange,
+              }}
+            >
+              Retry
+            </Text>
+          </View>
+        </TouchableOpacity>
+      )}
       <View style={styles.content}>
-        <Pressable onPress={onOpen} disabled={!onOpen} style={styles.metaHeader}>
+        <Pressable
+          onPress={onOpen}
+          disabled={!onOpen}
+          style={styles.metaHeader}
+        >
           <View style={styles.categoryCityWrap}>
-          {displayCategories.map((cat, idx) => (
-  <View
-    key={cat._id || `cat-${idx}`}
-    style={[
-      styles.categoryBadge,
-      {
-        backgroundColor:
-          cat.backgroundColor || Colors.brightOrange,
-      },
-    ]}
-  >
-    <Text
-      style={[
-        styles.categoryText,
-        {
-          color: cat.textColor || Colors.white,
-        },
-      ]}
-    >
-      {cat.name}
-    </Text>
-  </View>
-))}
+            {displayCategories.map((cat, idx) => (
+              <View
+                key={cat._id || `cat-${idx}`}
+                style={[
+                  styles.categoryBadge,
+                  {
+                    backgroundColor: cat.backgroundColor || Colors.brightOrange,
+                  },
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.categoryText,
+                    {
+                      color: cat.textColor || Colors.white,
+                    },
+                  ]}
+                >
+                  {cat.name}
+                </Text>
+              </View>
+            ))}
 
-{displayCategories.length === 0 && (
-  <View
-    style={[
-      styles.categoryBadge,
-      {
-        backgroundColor: Colors.brightOrange,
-      },
-    ]}
-  >
-    <Text
-      style={[
-        styles.categoryText,
-        { color: Colors.white },
-      ]}
-    >
-      News
-    </Text>
-  </View>
-)}
-           
+            {displayCategories.length === 0 && (
+              <View
+                style={[
+                  styles.categoryBadge,
+                  {
+                    backgroundColor: Colors.brightOrange,
+                  },
+                ]}
+              >
+                <Text style={[styles.categoryText, { color: Colors.white }]}>
+                  News
+                </Text>
+              </View>
+            )}
 
             {!!item.cities?.length && (
               <View style={styles.cityChipsWrap}>
@@ -926,17 +935,17 @@ onError={(event) => {
                       size={11}
                       color={AppPalette.brightOrange}
                     />
-                  <Text
-  numberOfLines={1}
-  ellipsizeMode="tail"
-  maxFontSizeMultiplier={1.3}
-  style={[
-    styles.cityChipText,
-    isDark && { color: "#CBD5E1" },
-  ]}
->
-  {city.name}
-</Text>
+                    <Text
+                      numberOfLines={1}
+                      ellipsizeMode="tail"
+                      maxFontSizeMultiplier={1.3}
+                      style={[
+                        styles.cityChipText,
+                        isDark && { color: "#CBD5E1" },
+                      ]}
+                    >
+                      {city.name}
+                    </Text>
                   </View>
                 ))}
               </View>
@@ -959,36 +968,36 @@ onError={(event) => {
 
         {item.isBreaking && images.length === 0 && (
           <Pressable onPress={onOpen} disabled={!onOpen}>
-          <Animated.View
-            style={[
-              styles.inlineBreakingBadge,
-              {
-                backgroundColor: item.breakingBgColor || "#EF4444",
-                opacity: blinkAnim,
-              },
-            ]}
-          >
-            <Ionicons
-              name="flash"
-              size={13}
-              color={item.breakingTextColor || "#FFFFFF"}
-            />
-            <Text
+            <Animated.View
               style={[
-                styles.breakingText,
-                { color: item.breakingTextColor || "#FFFFFF" },
+                styles.inlineBreakingBadge,
+                {
+                  backgroundColor: item.breakingBgColor || "#EF4444",
+                  opacity: blinkAnim,
+                },
               ]}
             >
-              {breakingLabel}
-            </Text>
-          </Animated.View>
+              <Ionicons
+                name="flash"
+                size={13}
+                color={item.breakingTextColor || "#FFFFFF"}
+              />
+              <Text
+                style={[
+                  styles.breakingText,
+                  { color: item.breakingTextColor || "#FFFFFF" },
+                ]}
+              >
+                {breakingLabel}
+              </Text>
+            </Animated.View>
           </Pressable>
         )}
 
         {!!item.title && (
           <View style={styles.titleRow}>
             <Pressable
-              onPress={titleLink ? handleOpenTitleLink : onOpen}
+              onPress={onOpen}
               disabled={!onOpen && !titleLink}
               style={styles.titleTextButton}
               accessibilityRole={onOpen || titleLink ? "button" : undefined}
@@ -1015,7 +1024,11 @@ onError={(event) => {
                 accessibilityLabel="Open original news link"
                 hitSlop={6}
               >
-                <Ionicons name="link" size={Math.round(titleFontSize * 0.88)} color={titleColor} />
+                <Ionicons
+                  name="link"
+                  size={Math.round(titleFontSize * 0.88)}
+                  color={titleColor}
+                />
               </TouchableOpacity>
             )}
           </View>
@@ -1082,9 +1095,13 @@ onError={(event) => {
                       onPress={() => {
                         if (segment.isLink && segment.href) {
                           const url = normalizeExternalUrl(segment.href);
-                          if (url) void Linking.openURL(url).catch(() => Alert.alert("Unable to open link"));
+                          if (url)
+                            void Linking.openURL(url).catch(() =>
+                              Alert.alert("Unable to open link"),
+                            );
                         } else if (onOpen) onOpen();
-                        else if (renderedLines.length > 5) setDescriptionExpanded(true);
+                        else if (renderedLines.length > 5)
+                          setDescriptionExpanded(true);
                       }}
                       style={
                         segment.isLink
@@ -1099,7 +1116,15 @@ onError={(event) => {
                     </Text>
                   ))}
                   {renderedLines.length > 5 && (
-                    <Text style={styles.inlineReadMore} onPress={() => onOpen ? onOpen() : setDescriptionExpanded(true)}> ... Read more</Text>
+                    <Text
+                      style={styles.inlineReadMore}
+                      onPress={() =>
+                        onOpen ? onOpen() : setDescriptionExpanded(true)
+                      }
+                    >
+                      {" "}
+                      ... Read more
+                    </Text>
                   )}
                 </Text>
               </View>
@@ -1107,11 +1132,33 @@ onError={(event) => {
           </View>
         )}
 
-        <Pressable onPress={onOpen} accessibilityRole="button" accessibilityLabel="Open reader mode"
-          style={{ flexDirection: "row", alignItems: "center", alignSelf: "flex-start", gap: 7, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 10, backgroundColor: isDark ? "#35251D" : "#FFF7ED", marginVertical: 8 }}>
-          <Ionicons name="book-outline" size={17} color={AppPalette.brightOrange} />
+        <Pressable
+          onPress={onOpen}
+          accessibilityRole="button"
+          accessibilityLabel="Open reader mode"
+          style={{
+            flexDirection: "row",
+            alignItems: "center",
+            alignSelf: "flex-end",
+            gap: 7,
+            paddingHorizontal: 12,
+            paddingVertical: 8,
+            borderRadius: 10,
+            backgroundColor: isDark ? "#35251D" : "#FFF7ED",
+            marginVertical: 8,
+          }}
+        >
+          <Ionicons
+            name="book-outline"
+            size={17}
+            color={AppPalette.brightOrange}
+          />
           <Text style={styles.descriptionMoreText}>Reader Mode</Text>
-          <Ionicons name="chevron-forward" size={15} color={AppPalette.brightOrange} />
+          <Ionicons
+            name="chevron-forward"
+            size={15}
+            color={AppPalette.brightOrange}
+          />
         </Pressable>
 
         {!!nonImageMedia.length && (
@@ -1130,7 +1177,7 @@ onError={(event) => {
                   style={styles.hashtag}
                   onPress={() => {
                     setSearchQuery(tag);
-                    router.push('/(tabs)/explore');
+                    router.push("/(tabs)/explore");
                   }}
                 >
                   #{tag}
@@ -1140,25 +1187,37 @@ onError={(event) => {
         )}
 
         <View style={styles.footer}>
-          {!item.hideReporter && !!(item.reporter?.name?.trim() || item.reporter?.avatar?.trim()) && (
-            <Pressable onPress={onOpen} disabled={!onOpen} style={styles.reporterContainer}>
-              {!!item.reporter?.avatar?.trim() && (
-                <Image
-                  source={{ uri: getMediaUrl(item.reporter.avatar) }}
-                  style={styles.reporterAvatar}
-                  contentFit="cover"
-                />
-              )}
-              {!!item.reporter?.name?.trim() && (
-                <Text
-                  style={[styles.reporterName, isDark && { color: "#F8FAFC" }]}
-                  numberOfLines={1}
-                >
-                  {item.reporter.name}
-                </Text>
-              )}
-            </Pressable>
-          )}
+          {!item.hideReporter &&
+            !!(
+              item.reporter?.name?.trim() ||
+              (avatarUri && failedAvatar !== avatarUri)
+            ) && (
+              <Pressable
+                onPress={onOpen}
+                disabled={!onOpen}
+                style={styles.reporterContainer}
+              >
+                {!!avatarUri && failedAvatar !== avatarUri && (
+                  <Image
+                    source={{ uri: avatarUri }}
+                    onError={() => setFailedAvatar(avatarUri)}
+                    style={styles.reporterAvatar}
+                    contentFit="cover"
+                  />
+                )}
+                {!!item.reporter?.name?.trim() && (
+                  <Text
+                    style={[
+                      styles.reporterName,
+                      isDark && { color: "#F8FAFC" },
+                    ]}
+                    numberOfLines={1}
+                  >
+                    {item.reporter.name}
+                  </Text>
+                )}
+              </Pressable>
+            )}
 
           <View
             ref={actionsRef}
@@ -1180,11 +1239,7 @@ onError={(event) => {
                 name={isLiked ? "heart" : "heart-outline"}
                 size={19}
                 color={
-                  isLiked
-                    ? "#EF4444"
-                    : isDark
-                      ? "#F8FAFC"
-                      : AppPalette.ink
+                  isLiked ? "#EF4444" : isDark ? "#F8FAFC" : AppPalette.ink
                 }
               />
             </TouchableOpacity>
@@ -1272,7 +1327,6 @@ onError={(event) => {
               title={item.title}
               description={plainDescription}
               titleColor={item.titleColor || "#111111"}
-             
               titleFontSize={titleFontSize}
               descriptionFontSize={descriptionFontSize}
               publishedDate={item.publishedDate}
@@ -1286,7 +1340,9 @@ onError={(event) => {
                   ? item.breakingTextColor
                   : "#EF4444"
               }
-              logoUrl={settings?.appLogo ? getMediaUrl(settings.appLogo) : undefined}
+              logoUrl={
+                settings?.appLogo ? getMediaUrl(settings.appLogo) : undefined
+              }
               onReady={handleShareCaptureReady}
             />
           </View>
@@ -1299,7 +1355,7 @@ onError={(event) => {
         initialIndex={previewIndex}
         onClose={() => setPreviewVisible(false)}
       />
-    </View>
+    </Pressable>
   );
 }
 
@@ -1417,107 +1473,107 @@ const styles = StyleSheet.create({
     textTransform: "uppercase",
   },
   content: { padding: 16 },
-metaHeader: {
-  flexDirection: "row",
-  flexWrap: "wrap",
-  alignItems: "center",
-  justifyContent: "space-between",
-  marginBottom: 10,
-  gap: 8,
-},
+  metaHeader: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginBottom: 10,
+    gap: 8,
+  },
 
   imageLoadingOverlay: {
-  ...StyleSheet.absoluteFillObject,
-  alignItems: "center",
-  justifyContent: "center",
-},
+    ...StyleSheet.absoluteFillObject,
+    alignItems: "center",
+    justifyContent: "center",
+  },
 
-imageRetryBar: {
-  flexDirection: "row",
-  alignItems: "center",
-  paddingHorizontal: 16,
-  paddingVertical: 10,
-  gap: 7,
-  borderBottomWidth: StyleSheet.hairlineWidth,
-},
+  imageRetryBar: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    gap: 7,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
 
-imageRetryText: {
-  flex: 1,
-  fontSize: 12,
-  fontWeight: "600",
-},
+  imageRetryText: {
+    flex: 1,
+    fontSize: 12,
+    fontWeight: "600",
+  },
 
-imageRetryAction: {
-  flexDirection: "row",
-  alignItems: "center",
-  gap: 4,
-},
-categoryCityWrap: {
-  flexGrow: 1,
-  flexShrink: 1,
-  flexBasis: "auto",
-  flexDirection: "row",
-  alignItems: "center",
-  flexWrap: "wrap",
-  gap: 6,
-},
+  imageRetryAction: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+  },
+  categoryCityWrap: {
+    flexGrow: 1,
+    flexShrink: 1,
+    flexBasis: "auto",
+    flexDirection: "row",
+    alignItems: "center",
+    flexWrap: "wrap",
+    gap: 6,
+  },
 
-categoryBadge: {
-  flexShrink: 0,
-  paddingHorizontal: 9,
-  paddingVertical: 5,
-  borderRadius: 999,
-},
+  categoryBadge: {
+    flexShrink: 0,
+    paddingHorizontal: 9,
+    paddingVertical: 5,
+    borderRadius: 999,
+  },
 
-categoryText: {
-  fontSize: 10,
-  fontWeight: "900",
-  textTransform: "uppercase",
-},
- cityChipsWrap: {
-  flexGrow: 0,
-  flexShrink: 0,
-  maxWidth: "100%",
-  flexDirection: "row",
-  flexWrap: "wrap",
-  alignItems: "center",
-  gap: 5,
-},
+  categoryText: {
+    fontSize: 10,
+    fontWeight: "900",
+    textTransform: "uppercase",
+  },
+  cityChipsWrap: {
+    flexGrow: 0,
+    flexShrink: 0,
+    maxWidth: "100%",
+    flexDirection: "row",
+    flexWrap: "wrap",
+    alignItems: "center",
+    gap: 5,
+  },
 
-cityChip: {
-  flexShrink: 0,
-  maxWidth: "100%",
-  flexDirection: "row",
-  alignItems: "center",
-  gap: 3,
-  backgroundColor: AppPalette.blueSurface,
-  borderWidth: 1,
-  borderColor: "#DBEAFE",
-  borderRadius: 999,
-  paddingHorizontal: 7,
-  paddingVertical: 4,
-},
+  cityChip: {
+    flexShrink: 0,
+    maxWidth: "100%",
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 3,
+    backgroundColor: AppPalette.blueSurface,
+    borderWidth: 1,
+    borderColor: "#DBEAFE",
+    borderRadius: 999,
+    paddingHorizontal: 7,
+    paddingVertical: 4,
+  },
 
-cityChipText: {
-  flexShrink: 1,
-  color: AppPalette.deepBlue,
-  fontSize: 10,
-  fontWeight: "800",
-},
+  cityChipText: {
+    flexShrink: 1,
+    color: AppPalette.deepBlue,
+    fontSize: 10,
+    fontWeight: "800",
+  },
 
-dateRow: {
-  flexShrink: 0,
-  flexDirection: "row",
-  alignItems: "center",
-  gap: 4,
-  marginLeft: "auto",
-},
+  dateRow: {
+    flexShrink: 0,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    marginLeft: "auto",
+  },
 
-date: {
-  fontSize: 11,
-  color: AppPalette.muted,
-  fontWeight: "700",
-},
+  date: {
+    fontSize: 11,
+    color: AppPalette.muted,
+    fontWeight: "700",
+  },
   titleRow: {
     flexDirection: "row",
     alignItems: "flex-start",
@@ -1649,7 +1705,6 @@ date: {
     width: 34,
     height: 34,
     borderRadius: 17,
-    backgroundColor: AppPalette.border,
   },
   reporterAvatarFallback: {
     width: 34,

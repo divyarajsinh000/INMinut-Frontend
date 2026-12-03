@@ -622,7 +622,7 @@ const styles = StyleSheet.create({
     backgroundColor: "rgba(2,6,23,0.55)",
   },
   sheet: {
-    height: "60%",
+    height: "85%",
     borderTopLeftRadius: 28,
     borderTopRightRadius: 28,
     paddingHorizontal: 20,

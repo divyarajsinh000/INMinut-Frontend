@@ -390,6 +390,12 @@ export default function HomeScreen() {
     [openedNewsId, closeNotificationNews],
   );
 
+  const appliedFilters = [
+    ...(stateId ? [{ key: "location", label: cities.find(c => c.state?._id === stateId)?.state?.name || "Selected state", clear: () => { setStateId(null); handleFeedCitySelect(null); } }] : selectedFeedCityId ? [{ key: "location", label: cities.find(c => c._id === selectedFeedCityId)?.name || "Selected city", clear: () => handleFeedCitySelect(null) }] : []),
+    ...(selectedCategory ? [{ key: "category", label: categories.find(c => c._id === selectedCategory)?.name || "Selected category", clear: () => handleCategorySelect(null) }] : []),
+    ...(dateFilter.mode !== "all" ? [{ key: "date", label: dateFilter.mode === "today" ? "Today" : dateFilter.date, clear: () => { setDateFilter({ mode: "all" }); newsListRef.current?.scrollToOffset({ offset: 0, animated: false }); } }] : []),
+  ];
+
   const selectedPreferenceCities = cities.filter((city) =>
     selectedCityPreferences.includes(city._id),
   );
@@ -877,6 +883,28 @@ export default function HomeScreen() {
             })}
           </ScrollView>
         </View>
+
+        {appliedFilters.length > 0 && (
+          <View style={{ paddingHorizontal: 12, paddingVertical: 8, backgroundColor: themeStyles.card, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: themeStyles.border }}>
+            <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 6 }}>
+              <Pressable onPress={() => setShowFilters(true)} style={{ flexDirection: "row", alignItems: "center", gap: 5 }}>
+                <Ionicons name="options-outline" size={17} color={AppPalette.brightOrange} />
+                <Text style={{ color: themeStyles.text, fontWeight: "800", fontSize: 12 }}>Filters applied ({appliedFilters.length})</Text>
+              </Pressable>
+              <Pressable onPress={() => { setStateId(null); handleFeedCitySelect(""); handleCategorySelect(null); setDateFilter({ mode: "all" }); }}>
+                <Text style={{ color: AppPalette.brightOrange, fontWeight: "800", fontSize: 12 }}>Clear all</Text>
+              </Pressable>
+            </View>
+            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
+              {appliedFilters.map(filter => (
+                <Pressable key={filter.key} onPress={filter.clear} accessibilityLabel={`Remove ${filter.label} filter`} style={{ flexDirection: "row", alignItems: "center", gap: 5, maxWidth: "100%", borderRadius: 20, borderWidth: 1, borderColor: AppPalette.brightOrange, paddingHorizontal: 9, paddingVertical: 5 }}>
+                  <Text style={{ color: themeStyles.text, fontSize: 12, flexShrink: 1 }}>{filter.label}</Text>
+                  <Ionicons name="close-circle" size={16} color={AppPalette.brightOrange} />
+                </Pressable>
+              ))}
+            </View>
+          </View>
+        )}
 
         {!!openedNewsId && (
           <View

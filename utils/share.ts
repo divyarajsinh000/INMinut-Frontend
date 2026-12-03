@@ -69,8 +69,13 @@ const mimeFromMedia = (item: MediaItem, ext: string) => {
 const normalizeMedia = (media?: MediaItem[], type?: MediaItem['type']) =>
   (media || []).filter((item) => !!item?.url && (!type || item.type === type));
 
-const stripHtml = (html: string) => {
-  return html.replace(/<[^>]*>?/gm, '');
+const stripHtml = (html?: string) => {
+  return (html || "")
+    .replace(/<[^>]*>/g, " ")
+    .replace(/&amp;/gi, "&")
+    .replace(/&nbsp;|&#160;|&#xA0;|\u00A0/gi, " ")
+    .replace(/\s+/g, " ")
+    .trim();
 };
 
 export const buildNewsPlainText = (payload: Partial<ShareNewsPayload>) => {

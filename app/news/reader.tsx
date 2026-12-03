@@ -75,7 +75,11 @@ function ReaderStory({ item, height, active, transitioning, index, total, positi
   { item: NewsItem; height: number; active: boolean; transitioning: boolean } & ReaderGestureProps) {
   const offset = useSharedValue(0);
   const contentSize = useSharedValue(0);
-  const viewport = useSharedValue(height);
+  const viewport = useSharedValue(Math.max(1, height - 78));
+  const [viewportHeight, setViewportHeight] = useState(Math.max(1, height - 78));
+  const [measuredContentHeight, setMeasuredContentHeight] = useState<number | null>(null);
+  const [bodyHeight, setBodyHeight] = useState<number | null>(null);
+  const canScrollArticle = measuredContentHeight !== null && measuredContentHeight > viewportHeight + 1;
   const touchX = useSharedValue(0);
   const touchY = useSharedValue(0);
   const startedAtTop = useSharedValue(false);
@@ -135,7 +139,7 @@ function ReaderStory({ item, height, active, transitioning, index, total, positi
         if (finished) runOnJS(onTransitionEnd)(index);
       });
     });
-  const nativeScroll = Gesture.Native().requireExternalGestureToFail(pagePan);
+  const nativeScroll = Gesture.Native().enabled(active && !transitioning && canScrollArticle).requireExternalGestureToFail(pagePan);
 
   const { width } = useWindowDimensions();
   const theme = useAppStore((s) => s.theme);
@@ -155,6 +159,8 @@ function ReaderStory({ item, height, active, transitioning, index, total, positi
   const images = useMemo(() => getImageMedia(item.media || []), [item.media]);
   const videos = (item.media || []).filter((m) => m.type === 'video' && !!m.url);
   const otherMedia = (item.media || []).filter((m) => m.type !== 'image' && m.type !== 'video' && !!m.url);
+  const [failedAvatar, setFailedAvatar] = useState("");
+  const avatarUri = getMediaUrl(item.reporter?.avatar);
   const [captureImages, setCaptureImages] = useState<string[]>([]);
   const captureView = useRef<View>(null);
   const captureReady = useRef<(() => void) | null>(null);
@@ -169,18 +175,28 @@ function ReaderStory({ item, height, active, transitioning, index, total, positi
   const titleLink = normalizeUrl(item.titleLink || item.title_link);
 
 
-  // Full-width media uses its intrinsic aspect ratio, not a fixed viewport height.
+  // Fit the hero into the remaining space when the article can fit on one screen.
+  // Measure the natural text/metadata height separately to avoid a resize loop.
   const placeholderHeight = Math.max(1, Math.min(420, Math.round((height - actionHeight) * 0.46)));
   const fitHeight = (mediaWidth: number, ratio?: number) =>
     ratio && Number.isFinite(ratio) && ratio > 0 ? Math.max(1, Math.round(mediaWidth / ratio)) : Math.round(mediaWidth * 9 / 16);
   const selectedImage = images[Math.min(imageIndex, Math.max(0, images.length - 1))];
-  const mediaHeight = fitHeight(articleWidth, selectedImage && imageRatios[selectedImage.url]);
+  const naturalMediaHeight = fitHeight(articleWidth, selectedImage && imageRatios[selectedImage.url]);
+  const fitHeroToPage = (naturalHeight: number) => {
+    if (bodyHeight === null) return naturalHeight;
+    const remaining = Math.floor(viewportHeight - bodyHeight - 2);
+    const minimum = Math.min(naturalHeight, Math.max(100, Math.round(viewportHeight * 0.18)));
+    // Preserve natural media size for genuinely long articles.
+    return remaining >= minimum ? Math.min(naturalHeight, remaining) : naturalHeight;
+  };
+  const mediaHeight = fitHeroToPage(naturalMediaHeight);
   const fallbackSource = item.isBreaking
     ? require('../../assets/images/breaking_placeholder.jpg')
     : require('../../assets/images/logo.png');
   const renderVideo = (media: (typeof videos)[number], index: number) => {
     const topVideo = !images.length && index === 0;
-    const videoHeight = fitHeight(topVideo ? articleWidth : textWidth, videoRatios[media.url]);
+    const naturalVideoHeight = fitHeight(topVideo ? articleWidth : textWidth, videoRatios[media.url]);
+    const videoHeight = topVideo ? fitHeroToPage(naturalVideoHeight) : naturalVideoHeight;
     return active ? (
       <ReaderVideo key={`${item._id}-${media.url}-${index}`} uri={getMediaUrl(media.url)}
         height={videoHeight} active={!transitioning} onRatio={(ratio) => {
@@ -269,11 +285,15 @@ function ReaderStory({ item, height, active, transitioning, index, total, positi
     <GestureDetector gesture={nativeScroll}>
     <Animated.ScrollView style={[styles.articleScroll, { backgroundColor: bg }]}
       contentContainerStyle={{ flexGrow: 1 }}
-      scrollEnabled={active && !transitioning}
+      scrollEnabled={active && !transitioning && canScrollArticle}
       decelerationRate="normal"
       onScroll={onArticleScroll} scrollEventThrottle={16}
-      onContentSizeChange={(_, h) => { contentSize.value = h; }}
-      onLayout={(e) => { viewport.value = e.nativeEvent.layout.height; }}
+      onContentSizeChange={(_, h) => { contentSize.value = h; setMeasuredContentHeight(h); }}
+      onLayout={(e) => {
+        const h = e.nativeEvent.layout.height;
+        viewport.value = h;
+        setViewportHeight(h);
+      }}
       showsVerticalScrollIndicator={false} nestedScrollEnabled={false}
       directionalLockEnabled bounces={false} overScrollMode="never"
     >
@@ -309,13 +329,14 @@ function ReaderStory({ item, height, active, transitioning, index, total, positi
       )}
       {!images.length && videos.length > 0 && renderVideo(videos[0], 0)}
       {!images.length && !videos.length && (
-        <View style={[styles.hero, { width: articleWidth, height: placeholderHeight }]}>
+        <View style={[styles.hero, { width: articleWidth, height: fitHeroToPage(placeholderHeight) }]}>
           <Image source={fallbackSource} style={{ width: '100%', height: '100%' }}
             contentFit="contain" contentPosition="center" />
         </View>
       )}
 
-      <View style={{ paddingHorizontal: 12, paddingTop: 10, paddingBottom: 18, flexGrow: 1 }}>
+      <View onLayout={(e) => setBodyHeight(e.nativeEvent.layout.height)}
+        style={{ paddingHorizontal: 12, paddingTop: 10, paddingBottom: 10 }}>
         {!!item.title?.trim() && (
           <View style={styles.titleRow}>
             <Text style={[styles.articleTitle, { color: textColor, fontSize: Math.min(32, Math.max(21, Number(item.titleFontSize) || 24)), lineHeight: Math.round(Math.min(32, Math.max(21, Number(item.titleFontSize) || 24)) * 1.32) }]}>{item.title}</Text>
@@ -327,27 +348,32 @@ function ReaderStory({ item, height, active, transitioning, index, total, positi
         {!!item.description?.trim() && <RenderHTML contentWidth={textWidth}
           source={{ html: item.description }}
           baseStyle={{ color: textColor, fontSize: Math.min(28, Math.max(17, Number(item.descriptionFontSize) || 18)), lineHeight: Math.round(Math.min(28, Math.max(17, Number(item.descriptionFontSize) || 18)) * 1.65), fontFamily: 'HindVadodara_400Regular' }}
-          tagsStyles={{ p: { marginTop: 0, marginBottom: 16 }, a: { color: ORANGE, textDecorationLine: 'underline' } }} />}
+          tagsStyles={{ p: { marginTop: 0, marginBottom: 10 }, a: { color: ORANGE, textDecorationLine: 'underline' } }} />}
         {!!item.content?.trim() && item.content?.trim() !== item.description?.trim() && <RenderHTML
           contentWidth={textWidth} source={{ html: item.content }}
           baseStyle={{ color: textColor, fontSize: 18, lineHeight: 30, fontFamily: 'HindVadodara_400Regular' }}
-          tagsStyles={{ p: { marginTop: 0, marginBottom: 16 }, a: { color: ORANGE, textDecorationLine: 'underline' } }} />}
+          tagsStyles={{ p: { marginTop: 0, marginBottom: 10 }, a: { color: ORANGE, textDecorationLine: 'underline' } }} />}
         {videos.slice(images.length ? 0 : 1).map((media, index) =>
           renderVideo(media, index + (images.length ? 0 : 1)))}
         {otherMedia.length > 0 && <View style={styles.extraMedia}><MediaDisplay media={otherMedia} /></View>}
         {!!item.hashtags?.length && <Text style={styles.hashtags}>
           {item.hashtags.map((t) => t.startsWith('#') ? t : `#${t}`).join('  ')}
         </Text>}
-        <View style={{ marginTop: 14 }}>
-        <View style={styles.metadata}>
+        <View style={[styles.metadata, { marginTop: 10 }]}>
           {item.isBreaking && <View style={styles.breakingPill}><Text style={styles.breakingText}>{item.breakingText || 'BREAKING'}</Text></View>}
           {(item.categories?.length ? item.categories : item.category ? [item.category] : []).map((cat, index) => <Text key={cat._id || index} style={styles.category}>{cat.name}</Text>)}
-          {/* {!!item.publishedDate && <Text style={[styles.date, { color: mutedColor }]}>
-            {new Date(item.publishedDate).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}
-          </Text>} */}
-        </View>
-        {!!item.cities?.length && <View style={styles.locationRow}><Ionicons name="location-outline" size={15} color={ORANGE} /><Text style={[styles.date, { color: mutedColor }]}>{item.cities.map(city => city.name).join(' · ')}</Text></View>}
-        {!item.hideReporter && !!item.reporter?.name?.trim() && <View style={styles.byline}>{!!item.reporter.avatar && <Image source={{ uri: getMediaUrl(item.reporter.avatar) }} style={styles.avatar} />}<Text style={[styles.reporter, { color: mutedColor }]}>Reporter: {item.reporter.name.trim()}</Text></View>}
+          {(item.cities || []).map((city, index) => (
+            <View key={city._id || index} style={styles.locationRow}>
+              <Ionicons name="location-outline" size={15} color={ORANGE} />
+              <Text style={[styles.date, { color: mutedColor, flexShrink: 1 }]}>{city.name}</Text>
+            </View>
+          ))}
+          {!item.hideReporter && !!item.reporter?.name?.trim() && (
+            <View style={styles.byline}>
+              {!!avatarUri && failedAvatar !== avatarUri && <Image source={{ uri: avatarUri }} style={styles.avatar} contentFit="cover" onError={() => setFailedAvatar(avatarUri)} />}
+              <Text style={[styles.reporter, { color: mutedColor }]}>Reporter: {item.reporter.name.trim()}</Text>
+            </View>
+          )}
         </View>
       </View>
       </View>
@@ -636,18 +662,18 @@ const styles = StyleSheet.create({
   actionGroup: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   iconButton: { width: 41, height: 39, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
   whatsappButton: { backgroundColor: '#25D366', width: 48, height: 48, borderRadius: 24 },
-  articleBody: { width: '100%', maxWidth: 720, alignSelf: 'center', paddingHorizontal: 0, paddingTop: 0, paddingBottom: 0, flexGrow: 1 },
+  articleBody: { width: '100%', maxWidth: 720, alignSelf: 'center', paddingHorizontal: 0, paddingTop: 0, paddingBottom: 0 },
   editorialRule: { height: StyleSheet.hairlineWidth, marginTop: 18 },
-  locationRow: { flexDirection: 'row', alignItems: 'center', gap: 5, marginBottom: 10 },
-  byline: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 7, marginTop: 8, paddingVertical: 4 },
+  locationRow: { flexDirection: 'row', alignItems: 'center', gap: 5, maxWidth: '100%' },
+  byline: { flexDirection: 'row', alignItems: 'center', gap: 5, maxWidth: '100%' },
   avatar: { width: 34, height: 34, borderRadius: 17 },
-  metadata: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 10 },
+  metadata: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 4 },
   breakingPill: { paddingHorizontal: 9, paddingVertical: 4, borderRadius: 5, backgroundColor: '#E11D48' },
   breakingText: { color: '#FFF', fontWeight: '900', fontSize: 10, letterSpacing: 0.5 },
   category: { color: ORANGE, fontWeight: '800', fontSize: 12 }, date: { fontWeight: '500', fontSize: 11 },
   titleRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 8, marginBottom: 8 },
   articleTitle: { fontFamily: 'HindVadodara_700Bold', letterSpacing: -0.4, flex: 1 }, titleLink: { padding: 5, marginTop: 4 },
-  reporter: { fontSize: 13, fontWeight: '700', flexShrink: 1, textAlign: 'right' }, extraMedia: { marginVertical: 14 },
+  reporter: { fontSize: 13, fontWeight: '700', flexShrink: 1, textAlign: 'left' }, extraMedia: { marginVertical: 14 },
   hashtags: { marginTop: 8, color: ORANGE, lineHeight: 24 },
   bottomNavigation: { minHeight: 47, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 12, borderTopWidth: StyleSheet.hairlineWidth },
   navControl: { flexDirection: 'row', alignItems: 'center', padding: 4, gap: 2 }, disabled: { opacity: 0.32 },
