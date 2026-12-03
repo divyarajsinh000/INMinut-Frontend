@@ -22,11 +22,12 @@ interface Props {
   onReady?: () => void;
 }
 
-const stripText = (value?: string, maxLength = 420) => {
-  const cleaned = (value || "").replace(/\s+/g, " ").trim();
-  if (cleaned.length <= maxLength) return cleaned;
-  return `${cleaned.slice(0, maxLength).trim()}...`;
-};
+const normalizeShareText = (value?: string) =>
+  (value || "")
+    .replace(/&amp;/gi, "&")
+    .replace(/&nbsp;|&#160;|&#xA0;|\u00A0/gi, " ")
+    .replace(/\s+/g, " ")
+    .trim();
 
 const normalizeShareFontSize = (
   value: unknown,
@@ -36,7 +37,7 @@ const normalizeShareFontSize = (
   max: number,
 ) => {
   const parsed = typeof value === "number" ? value : Number(value);
-  if (!Number.isFinite(parsed)) return fallback;
+  if (!Number.isFinite(parsed) || parsed <= 0) return fallback;
   return Math.min(max, Math.max(min, Math.round(parsed * multiplier)));
 };
 
@@ -106,8 +107,8 @@ function ShareImageContent({
   logoUrl,
   onReady,
 }: Props) {
-  const finalTitle = stripText(title, 140);
-  const finalDescription = stripText(description, 260);
+  const finalTitle = normalizeShareText(title);
+const finalDescription = normalizeShareText(description);
   const finalDate = formatShareDate(publishedDate);
   const finalTitleFontSize = normalizeShareFontSize(
     titleFontSize,
@@ -168,6 +169,7 @@ function ShareImageContent({
           {isBreaking && (
             <View style={styles.breakingBox}>
               <Text
+                allowFontScaling={false}
                 numberOfLines={1}
                 adjustsFontSizeToFit
                 minimumFontScale={0.62}
@@ -219,7 +221,7 @@ function ShareImageContent({
 
         {/* Control Row */}
         <View style={styles.controlRow}>
-          <Text style={styles.dateText}>{finalDate}</Text>
+          <Text allowFontScaling={false} style={styles.dateText}>{finalDate}</Text>
 
           <View style={styles.iconsRow}>
             <Ionicons name="heart-outline" size={32} color="#111111" />
@@ -243,7 +245,7 @@ function ShareImageContent({
                 },
                 titleColor ? { color: titleColor } : null,
               ]}
-              numberOfLines={2}
+              allowFontScaling={false}
             >
               {finalTitle}
             </Text>
@@ -259,8 +261,7 @@ function ShareImageContent({
                 },
                 descriptionColor ? { color: descriptionColor } : null,
               ]}
-              numberOfLines={5}
-              ellipsizeMode="tail"
+              allowFontScaling={false}
             >
               {finalDescription}
             </Text>
@@ -269,7 +270,7 @@ function ShareImageContent({
 
         {/* Card Footer */}
         <View style={styles.cardFooter}>
-          <Text style={styles.reporterText}>
+          <Text allowFontScaling={false} style={styles.reporterText}>
             REPORTER: {reporterName?.trim() || "INMINUT TEAM"}
           </Text>
         </View>
@@ -380,6 +381,8 @@ const styles = StyleSheet.create({
     marginTop: 28,
   },
   title: {
+    width: "100%",
+    flexShrink: 0,
     color: "#111111",
     fontSize: 48,
     lineHeight: 68,
@@ -387,6 +390,8 @@ const styles = StyleSheet.create({
     marginBottom: 16,
   },
   description: {
+    width: "100%",
+    flexShrink: 0,
     color: "#334155",
     fontSize: 32,
     lineHeight: 48,
