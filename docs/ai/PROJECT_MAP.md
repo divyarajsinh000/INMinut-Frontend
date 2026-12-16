@@ -37,7 +37,8 @@ This index reflects the uploaded repository snapshot (2026-11-24). Check source 
 
 ## Embeds
 - Home fetches enabled embeds by selected category (`all` means global only); Explore uses isolated search results.
-- `components/EmbedCard.tsx` owns external navigation, URL conversion and click debounce. See `.agents/skills/embeds-webview/SKILL.md`.
+- `components/EmbedCard.tsx` dispatches legacy records to the existing HTML/iframe renderer and isolated records to `components/UniversalEmbedCard.tsx`.
+- `utils/universalEmbed.ts` validates exact hosted renderer URLs against the configured API/optional dedicated origin. Hosted widgets load as top-level WebView documents without a native bridge; native height uses the admin fallback and the hosted document scrolls. Web opens hosted widgets externally by user action. See `.agents/skills/embeds-webview/SKILL.md`.
 
 ## Search shortcuts
 | User asks about | First files to inspect |

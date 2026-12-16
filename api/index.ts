@@ -71,6 +71,8 @@ export interface EmbedItem {
   _id: string;
   title: string;
   embedCode: string;
+  renderMode?: "legacy" | "isolated";
+  renderUrl?: string | null;
   shareUrl?: string; 
   height: number;
   width?: number | null;

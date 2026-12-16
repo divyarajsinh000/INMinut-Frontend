@@ -4,7 +4,6 @@ import {
   Linking,
   Platform,
   Share,
-  StyleSheet,
   Text,
   TouchableOpacity,
   View,
@@ -12,6 +11,9 @@ import {
 import { Ionicons } from "@expo/vector-icons";
 import { WebView } from "react-native-webview";
 import { EmbedItem } from "@/api";
+import { isLegacyEmbed } from "@/utils/universalEmbed";
+import UniversalEmbedCard from "./UniversalEmbedCard";
+import { embedCardStyles as styles } from "./embedCardStyles";
 import { useColorScheme } from "@/hooks/use-color-scheme";
 import { useEffect, useMemo, useRef, useCallback, useState } from "react";
 import { useAppStore } from "@/store";
@@ -292,7 +294,15 @@ const generateHtml = (
   </body>
 </html>`;
 
-export default function EmbedCard({
+export default function EmbedCard(props: EmbedCardProps) {
+  return isLegacyEmbed(props.item.renderMode) ? (
+    <LegacyEmbedCard {...props} />
+  ) : (
+    <UniversalEmbedCard {...props} />
+  );
+}
+
+function LegacyEmbedCard({
   item,
   interactionKey = item._id,
   onInteractionChange,
@@ -772,80 +782,3 @@ export default function EmbedCard({
     </View>
   );
 }
-
-const styles = StyleSheet.create({
-  card: {
-    marginBottom: 16,
-    overflow: "hidden",
-    borderRadius: 20,
-    borderWidth: 1,
-    borderColor: "#FECACA",
-    backgroundColor: "#FFFFFF",
-    shadowColor: "#111111",
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.05,
-    shadowRadius: 10,
-    elevation: 2,
-  },
-  cardDark: {
-    borderColor: "#334155",
-    backgroundColor: "#1E293B",
-  },
-  header: {
-    minHeight: 72,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    borderBottomWidth: 1,
-    borderBottomColor: "#F1F5F9",
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-    backgroundColor: "#FFFFFF",
-  },
-  headerDark: {
-    borderBottomColor: "#334155",
-    backgroundColor: "#1E293B",
-  },
-  headerTextWrap: {
-    flex: 1,
-    minWidth: 0,
-  },
-  eyebrow: {
-    color: "#F97316",
-    fontSize: 10,
-    fontWeight: "900",
-    letterSpacing: 0.8,
-    textTransform: "uppercase",
-  },
-  eyebrowDark: {
-    color: "#FB923C",
-  },
-  title: {
-    marginTop: 3,
-    color: "#111827",
-    fontSize: 15,
-    lineHeight: 20,
-    fontWeight: "900",
-  },
-  titleDark: {
-    color: "#F8FAFC",
-  },
-  shareButton: {
-    width: 40,
-    height: 40,
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: "#E2E8F0",
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: "#F8FAFC",
-  },
-  shareButtonDark: {
-    borderColor: "#475569",
-    backgroundColor: "#334155",
-  },
-  webview: {
-    flex: 1,
-    backgroundColor: "transparent",
-  },
-});
