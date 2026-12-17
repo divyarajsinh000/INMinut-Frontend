@@ -37,6 +37,12 @@ import { AppPalette } from "@/constants/theme";
 import { Ionicons } from "@expo/vector-icons";
 import * as SecureStore from "@/utils/storage";
 import { getImageMedia, getMediaUrl } from "@/utils/media";
+import {
+  ALL_FEED_CITIES,
+  allFeedLocation,
+  categoryTabLocation,
+  resolveFeedCityIds,
+} from "@/utils/feedFilters";
 
 const CITY_PREFERENCE_SETUP_KEY = "city_preference_setup_done";
 
@@ -119,7 +125,6 @@ export default function HomeScreen() {
   };
 
   const [showFilters, setShowFilters] = useState(false);
-  const [stateId, setStateId] = useState<string | null>(null);
   const [dateFilter, setDateFilter] = useState<NewsDateFilter>({ mode: "all" });
   useEffect(() => {
     if (!params.openFilters) return;
@@ -127,10 +132,10 @@ export default function HomeScreen() {
     router.setParams({ openFilters: undefined });
   }, [params.openFilters]);
   const [showCityModal, setShowCityModal] = useState(false);
-  // Temporary feed filter; saved city preferences remain unchanged.
-  const [selectedFeedCityId, setSelectedFeedCityId] = useState<string | null>(
-    null,
-  );
+  // Start with all locations, even when saved city preferences exist.
+  // Preferences only filter the feed when the user explicitly chooses them.
+  const [feedLocation, setFeedLocation] = useState(allFeedLocation);
+  const { cityId: selectedFeedCityId, stateId } = feedLocation;
   const isFocused = useIsFocused();
   const unreadCount = useNotificationStore(s => s.unreadCount);
   const refreshUnread = useNotificationStore(s => s.refreshUnread);
@@ -340,9 +345,20 @@ export default function HomeScreen() {
     });
   }, []);
 
+  const handleCategorySelect = useCallback(
+    (categoryId: string | null, resetLocation = true) => {
+      if (resetLocation && categoryId === null) {
+        setFeedLocation(previous => categoryTabLocation(previous, categoryId));
+      }
+      setSelectedCategory(categoryId);
+      if (openedNewsId) closeNotificationNews();
+      newsListRef.current?.scrollToOffset({ offset: 0, animated: true });
+    },
+    [setSelectedCategory, openedNewsId, closeNotificationNews],
+  );
+
   const changeCategoryBySwipe = useCallback(
     (direction: "next" | "previous") => {
-      // Include the unfiltered feed so users can swipe back to it from the first category.
       const categoryIds = [
         null,
         ...categories
@@ -351,38 +367,15 @@ export default function HomeScreen() {
       ];
       const currentIndex = categoryIds.indexOf(selectedCategory);
       const nextIndex = currentIndex + (direction === "next" ? 1 : -1);
-
       if (nextIndex < 0 || nextIndex >= categoryIds.length) return;
-
-      setSelectedCategory(categoryIds[nextIndex]);
-      if (openedNewsId) {
-        closeNotificationNews();
-      }
-      newsListRef.current?.scrollToOffset({ offset: 0, animated: true });
+      handleCategorySelect(categoryIds[nextIndex]);
     },
-    [
-      categories,
-      selectedCategory,
-      setSelectedCategory,
-      openedNewsId,
-      closeNotificationNews,
-    ],
-  );
-
-  const handleCategorySelect = useCallback(
-    (categoryId: string | null) => {
-      setSelectedCategory(categoryId);
-      if (openedNewsId) {
-        closeNotificationNews();
-      }
-      newsListRef.current?.scrollToOffset({ offset: 0, animated: true });
-    },
-    [setSelectedCategory, openedNewsId, closeNotificationNews],
+    [categories, selectedCategory, handleCategorySelect],
   );
 
   const handleFeedCitySelect = useCallback(
     (cityId: string | null) => {
-      setSelectedFeedCityId(cityId);
+      setFeedLocation({ cityId, stateId: null });
       if (openedNewsId) closeNotificationNews();
       viewedNewsIdsRef.current.clear();
       newsListRef.current?.scrollToOffset({ offset: 0, animated: true });
@@ -390,18 +383,32 @@ export default function HomeScreen() {
     [openedNewsId, closeNotificationNews],
   );
 
+  const appliedLocationLabel = stateId
+    ? cities.find(c => c.state?._id === stateId)?.state?.name || "Selected state"
+    : selectedFeedCityId
+      ? cities.find(c => c._id === selectedFeedCityId)?.name || "Selected city"
+      : selectedFeedCityId === null && selectedCityPreferences.length
+        ? "My preferred cities"
+        : null;
+
   const appliedFilters = [
-    ...(stateId ? [{ key: "location", label: cities.find(c => c.state?._id === stateId)?.state?.name || "Selected state", clear: () => { setStateId(null); handleFeedCitySelect(null); } }] : selectedFeedCityId ? [{ key: "location", label: cities.find(c => c._id === selectedFeedCityId)?.name || "Selected city", clear: () => handleFeedCitySelect(null) }] : []),
-    ...(selectedCategory ? [{ key: "category", label: categories.find(c => c._id === selectedCategory)?.name || "Selected category", clear: () => handleCategorySelect(null) }] : []),
+    ...(appliedLocationLabel ? [{ key: "location", label: appliedLocationLabel, clear: () => handleFeedCitySelect(ALL_FEED_CITIES) }] : []),
+    ...(selectedCategory ? [{ key: "category", label: categories.find(c => c._id === selectedCategory)?.name || "Selected category", clear: () => handleCategorySelect(null, false) }] : []),
     ...(dateFilter.mode !== "all" ? [{ key: "date", label: dateFilter.mode === "today" ? "Today" : dateFilter.date, clear: () => { setDateFilter({ mode: "all" }); newsListRef.current?.scrollToOffset({ offset: 0, animated: false }); } }] : []),
   ];
 
   const selectedPreferenceCities = cities.filter((city) =>
     selectedCityPreferences.includes(city._id),
   );
+  const allCitiesSelected = !stateId && (
+    selectedFeedCityId === ALL_FEED_CITIES ||
+    (selectedFeedCityId === null && !selectedCityPreferences.length)
+  );
   const handleRemovePreferredCity = useCallback(
     async (cityId: string) => {
-      setSelectedFeedCityId(prev => prev === cityId ? null : prev);
+      setFeedLocation(previous =>
+        previous.cityId === cityId ? allFeedLocation() : previous,
+      );
       await saveCityPreferences(
         selectedCityPreferences.filter((id) => id !== cityId),
       );
@@ -431,18 +438,10 @@ export default function HomeScreen() {
     loadData();
   }, [loadData]);
 
-  // Use primitive keys so refreshed city/preference arrays do not cause duplicate requests.
+  // Use a primitive key: changing saved preferences while viewing all cities
+  // does not alter the query or trigger a duplicate feed request.
   const cityKey = JSON.stringify(
-    stateId
-      ? cities
-          .filter((c) => c.state?._id === stateId)
-          .map((c) => c._id)
-          .sort()
-      : selectedFeedCityId === null
-        ? [...selectedCityPreferences].sort()
-        : selectedFeedCityId
-          ? [selectedFeedCityId]
-          : [],
+    resolveFeedCityIds(feedLocation, selectedCityPreferences, cities),
   );
   const dateMode = dateFilter.mode;
   const selectedDate = dateFilter.mode === "date" ? dateFilter.date : undefined;
@@ -451,7 +450,7 @@ export default function HomeScreen() {
     const ids: string[] = JSON.parse(cityKey);
     void fetchNews({
       category: selectedCategory || undefined,
-      cityIds: stateId ? [] : ids,
+      cityIds: !stateId && ids.length ? ids : undefined,
       stateId: stateId || undefined,
       dateFilter: dateMode === "today" ? "today" : undefined,
       date: selectedDate,
@@ -740,10 +739,10 @@ export default function HomeScreen() {
               showsHorizontalScrollIndicator={false}
               contentContainerStyle={styles.selectedCitiesContent}
             >
-              <Pressable onPress={() => { setStateId(null); handleFeedCitySelect(""); }} accessibilityRole="button"
-                accessibilityState={{ selected: !stateId && (selectedFeedCityId === "" || (selectedFeedCityId === null && !selectedPreferenceCities.length)) }}
-                style={[styles.selectedCityPill, { paddingRight: 12, backgroundColor: !stateId && (selectedFeedCityId === "" || (selectedFeedCityId === null && !selectedPreferenceCities.length)) ? AppPalette.brightOrange : themeStyles.card, borderColor: themeStyles.border }]}>
-                <Text style={[styles.selectedCityPillText, { color: !stateId && (selectedFeedCityId === "" || (selectedFeedCityId === null && !selectedPreferenceCities.length)) ? "#FFFFFF" : themeStyles.text }]}>All Cities</Text>
+              <Pressable onPress={() => handleFeedCitySelect(ALL_FEED_CITIES)} accessibilityRole="button"
+                accessibilityState={{ selected: allCitiesSelected }}
+                style={[styles.selectedCityPill, { paddingRight: 12, backgroundColor: allCitiesSelected ? AppPalette.brightOrange : themeStyles.card, borderColor: themeStyles.border }]}>
+                <Text style={[styles.selectedCityPillText, { color: allCitiesSelected ? "#FFFFFF" : themeStyles.text }]}>All Cities</Text>
               </Pressable>
               {selectedPreferenceCities.map((city) => (
                 <View
@@ -756,7 +755,7 @@ export default function HomeScreen() {
                     },
                   ]}
                 >
-                  <Pressable onPress={() => { setStateId(null); handleFeedCitySelect(city._id); }} accessibilityRole="button" accessibilityState={{ selected: !stateId && (selectedFeedCityId === city._id || selectedFeedCityId === null) }} style={{ flexDirection: "row", alignItems: "center", gap: 5 }}>
+                  <Pressable onPress={() => handleFeedCitySelect(city._id)} accessibilityRole="button" accessibilityState={{ selected: !stateId && (selectedFeedCityId === city._id || selectedFeedCityId === null) }} style={{ flexDirection: "row", alignItems: "center", gap: 5 }}>
                   <Ionicons
                     name="location"
                     size={13}
@@ -891,7 +890,7 @@ export default function HomeScreen() {
                 <Ionicons name="options-outline" size={17} color={AppPalette.brightOrange} />
                 <Text style={{ color: themeStyles.text, fontWeight: "800", fontSize: 12 }}>Filters applied ({appliedFilters.length})</Text>
               </Pressable>
-              <Pressable onPress={() => { setStateId(null); handleFeedCitySelect(""); handleCategorySelect(null); setDateFilter({ mode: "all" }); }}>
+              <Pressable onPress={() => { handleCategorySelect(null); setDateFilter({ mode: "all" }); }}>
                 <Text style={{ color: AppPalette.brightOrange, fontWeight: "800", fontSize: 12 }}>Clear all</Text>
               </Pressable>
             </View>
@@ -935,7 +934,7 @@ export default function HomeScreen() {
               </Text>
             </View>
             <Pressable
-              onPress={closeNotificationNews}
+              onPress={() => handleCategorySelect(null)}
               hitSlop={8}
               style={styles.showAllButton}
             >
@@ -957,7 +956,7 @@ export default function HomeScreen() {
                 <Text style={styles.errorText}>{notificationNewsError}</Text>
                 <Pressable
                   style={styles.backToFeedButton}
-                  onPress={closeNotificationNews}
+                  onPress={() => handleCategorySelect(null)}
                 >
                   <Text style={styles.backToFeedButtonText}>
                     Back to all news
@@ -1043,9 +1042,10 @@ scrollEnabled={!activeEmbedKey}
           dateFilter={dateFilter}
           onClose={() => setShowFilters(false)}
           onApply={(filters) => {
-            handleCategorySelect(filters.categoryId);
-            handleFeedCitySelect(filters.cityId);
-            setStateId(filters.stateId);
+            // The sheet can deliberately combine All categories with a city or
+            // state. Only the main All News tab resets geographic filters.
+            handleCategorySelect(filters.categoryId, false);
+            setFeedLocation({ cityId: filters.cityId, stateId: filters.stateId });
             setDateFilter(filters.dateFilter);
             setFetchVersion((v) => v + 1);
             if (openedNewsId) closeNotificationNews();

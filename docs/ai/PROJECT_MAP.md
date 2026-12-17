@@ -7,7 +7,7 @@ This index reflects the uploaded repository snapshot (2026-11-24). Check source 
 - `app.config.js`: Expo config; scheme `inminut`; Android `com.inminut`; iOS `com.news.brekingapp`; deep-link intent `https://inminut.com/news`; runtime policy `appVersion`; EAS project configuration.
 - `app/_layout.tsx`: font loading, splash, theme, app initialization, notification listeners, `PlayStoreUpdateManager`, `OTAUpdateManager`, root Stack.
 - `app/(tabs)/_layout.tsx`: bottom tabs/icons and safe-area spacing.
-- `app/(tabs)/index.tsx`: main news feed, categories, city filters/preferences, news/ad/embed feed mixing, onboarding, notification-opened news.
+- `app/(tabs)/index.tsx`: main news feed, categories, city filters/preferences, news/ad/embed feed mixing, onboarding, notification-opened news. Cold start and the All News tab use all cities; the filter sheet can explicitly select city/state/preferred cities. `utils/feedFilters.ts` centralizes location selection and city-ID resolution.
 - `app/(tabs)/explore.tsx`: search over news and embeds.
 - `app/(tabs)/saved.tsx`: saved news filtered from in-memory news list.
 - `app/(tabs)/notifications.tsx`: preferences/theme and contact/social links (despite route name).

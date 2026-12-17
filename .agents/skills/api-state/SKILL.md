@@ -20,7 +20,7 @@ description: Use for INMinut mobile API endpoints, TypeScript response types, Ax
 ## Conventions
 - Add/change network calls in `api/index.ts`, reuse shared `apiClient`; update `NewsItem`/related interfaces where needed.
 - Put shared async state transitions in the existing store; avoid duplicating server fetches in UI without reason.
-- `getNews` uses category/search and serializes `cityIds` as JSON in query params. Confirm contract for changes.
+- `getNews` uses category/search and serializes nonempty `cityIds` as JSON in query params. The shared `fetchNews` action forwards only caller-supplied filters; never implicitly inject saved city preferences. Home explicitly supplies its temporary location filter from `utils/feedFilters.ts`. Explore search has its own existing preference-based behavior. Regression tests: `node --test tests/feedFilters.test.cjs`.
 - Preserve guest IDs and interaction tracking; `toggleSavedNews`, `toggleLikedNews`, city preferences and theme use persistence.
 - Env variables are **publicly inlined** for Expo clients: never put backend secrets there.
 - Config currently checks `EXPO_PUBLIC_API_URL` first, then `EXPO_PUBLIC_API_BASE_URL`, then a LAN IP fallback. Avoid accidentally building with a local fallback, and never assume the `.env.example` IP is universal.

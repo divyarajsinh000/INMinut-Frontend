@@ -70,8 +70,9 @@ export const useAppStore = create<AppState>((set, get) => ({
     const request = ++newsRequest;
     try {
       set({ isLoading: true, error: null });
-      const cityIds = params?.cityIds ?? get().selectedCityPreferences;
-      const news = await api.getNews({ ...params, cityIds });
+      // Saved notification/city preferences are not an implicit news filter.
+      // The requesting screen supplies cityIds only for an explicit selection.
+      const news = await api.getNews(params);
       if (request === newsRequest) set({ news, isLoading: false });
     } catch (err) {
       if (request !== newsRequest) return;
@@ -160,8 +161,8 @@ export const useAppStore = create<AppState>((set, get) => ({
       logger('Guest city preference sync skipped until guest registration exists:', err);
     }
 
-    // Home screen refetches via selectedCityPreferences subscription.
-    // Do not issue another request here; it causes duplicate news API calls.
+    // Home refetches only if an explicitly selected feed filter changes.
+    // Do not fetch news here; preferences are also used for notifications.
   },
 
   loadSavedNews: async () => {

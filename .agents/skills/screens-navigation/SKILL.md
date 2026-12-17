@@ -17,7 +17,7 @@ Start with `docs/ai/PROJECT_MAP.md`. For a tab change read `app/(tabs)/_layout.t
 
 ## Home feed specifics
 - `index.tsx` merges news items with advertisements and embeds, with per-item positioning and category targeting. Preserve sponsored content ordering, scroll logic, refresh and view/impression tracking.
-- City preferences and feed city selections are separate concepts. Check `store/index.ts`, `CityPreferenceModal`, `CityFilter` before altering filtering.
+- City preferences and feed city selections are separate concepts. Check `utils/feedFilters.ts`, `store/index.ts`, `CityPreferenceModal`, and `NewsFilterSheet`. Cold start and tapping/swiping to All News reset the temporary city/state filter to All Cities; saved preferences are never erased. The filter sheet can explicitly combine All categories with a chosen city/state or My preferred cities. Removing the location chip resets to All Cities; explicit date filters persist until cleared.
 - `NewsCard`, `AdCard`, `EmbedCard` are reusable renderers: modify there for card-only changes instead of rewriting home screen.
 - Search screen updates `searchQuery`; check matching API/store behavior for network requests and embed matching.
 - Saved screen derives saved articles from currently fetched `news`; if changing persistence or pagination, check implications.
