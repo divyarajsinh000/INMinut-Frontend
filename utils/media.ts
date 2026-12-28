@@ -82,3 +82,15 @@ export const getShareableMediaLines = (media?: MediaItem[]) =>
   (media || [])
     .filter((item) => !!item?.url)
     .map((item, index) => `${index + 1}. ${item.type.toUpperCase()}: ${getMediaUrl(item.url)}`);
+
+// Older admin builds uploaded the preloaded settings image as a named attachment.
+export function newsDisplayImages(media: MediaItem[] = [], defaultUrl: string | undefined, failed: string[]) {
+  const available = getImageMedia(media).filter(image => !failed.includes(getMediaUrl(image.url)));
+  const custom = available.filter(image => !/^default_news_image[.](jpg|jpeg|png|webp|gif|avif|heic|heif)$/i.test(image.originalName || ''));
+  if (custom.length) return custom;
+  const uri = getMediaUrl(defaultUrl);
+  if (uri && !failed.includes(uri) && !(media || []).some(m => m?.type !== 'image' && m?.url?.trim())) {
+    return [{ type: 'image' as const, url: uri }];
+  }
+  return available;
+}

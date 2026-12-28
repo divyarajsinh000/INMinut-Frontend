@@ -1,3 +1,4 @@
+import { useEmbedScroll } from "@/hooks/useEmbedScroll";
 import {
   Alert,
   ActivityIndicator,
@@ -26,6 +27,7 @@ import {
 interface EmbedCardProps {
   item: EmbedItem;
   interactionKey?: string;
+  onScrollFeed?: (dy: number) => void;
   onInteractionChange?: (key: string, active: boolean) => void;
 }
 
@@ -305,7 +307,7 @@ export default function EmbedCard(props: EmbedCardProps) {
 function LegacyEmbedCard({
   item,
   interactionKey = item._id,
-  onInteractionChange,
+  onInteractionChange, onScrollFeed,
 }: EmbedCardProps) {
   const sizing = useMemo(
     () =>
@@ -347,6 +349,7 @@ function LegacyEmbedCard({
   const [failed, setFailed] = useState(false);
   const [retry, setRetry] = useState(0);
   // Keep ownership for the lifetime of a touch, not for individual scroll events.
+  const edgeScroll = useEmbedScroll(onScrollFeed);
   const touching = useRef(false);
   const beginInteraction = useCallback(() => {
     if (touching.current) return;
@@ -694,7 +697,8 @@ function LegacyEmbedCard({
         ) : (
           <View
             style={{ flex: 1 }}
-            onTouchStart={beginInteraction}
+            onTouchStart={event => { edgeScroll.start(event); beginInteraction(); }}
+            onTouchMove={edgeScroll.move}
             onTouchEnd={(event) => {
               if (event.nativeEvent.touches.length === 0) endInteraction();
             }}
@@ -705,7 +709,8 @@ function LegacyEmbedCard({
               originWhitelist={["*"]}
               source={source}
               onShouldStartLoadWithRequest={handleNavigation}
-              onLoadStart={() => setLoading(true)}
+              onScroll={edgeScroll.onScroll}
+              onLoadStart={() => { edgeScroll.reset(); setLoading(true); }}
               onLoadEnd={() => setLoading(false)}
               onError={() => {
                 endInteraction();

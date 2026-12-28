@@ -15,7 +15,7 @@ import { useEvent, useEventListener } from 'expo';
 import RenderHTML from 'react-native-render-html';
 import { api, NewsItem } from '@/api';
 import { useAppStore } from '@/store';
-import { getImageMedia, getMediaUrl } from '@/utils/media';
+import { newsDisplayImages, getMediaUrl } from '@/utils/media';
 import MediaDisplay from '@/components/MediaDisplay';
 import FullScreenImageViewer from '@/components/FullScreenImageViewer';
 import { shareNewsDirect } from '@/utils/share';
@@ -156,7 +156,6 @@ function ReaderStory({ item, height, active, transitioning, index, total, positi
   const articleWidth = Math.min(width, 720);
   const textWidth = Math.max(1, articleWidth - 24);
   const actionHeight = 78;
-  const images = useMemo(() => getImageMedia(item.media || []), [item.media]);
   const videos = (item.media || []).filter((m) => m.type === 'video' && !!m.url);
   const otherMedia = (item.media || []).filter((m) => m.type !== 'image' && m.type !== 'video' && !!m.url);
   const [failedAvatar, setFailedAvatar] = useState("");
@@ -169,6 +168,8 @@ function ReaderStory({ item, height, active, transitioning, index, total, positi
   const [imageRatios, setImageRatios] = useState<Record<string, number>>({});
   const [videoRatios, setVideoRatios] = useState<Record<string, number>>({});
   const [failedImages, setFailedImages] = useState<string[]>([]);
+  const images = useMemo(() => newsDisplayImages(item.media, settings?.defaultNewsImage, failedImages),
+    [item.media, settings?.defaultNewsImage, failedImages]);
   const [previewVisible, setPreviewVisible] = useState(false);
   const [sharing, setSharing] = useState(false);
   const [whatsappSharing, setWhatsappSharing] = useState(false);
@@ -189,7 +190,7 @@ function ReaderStory({ item, height, active, transitioning, index, total, positi
     // Preserve natural media size for genuinely long articles.
     return remaining >= minimum ? Math.min(naturalHeight, remaining) : naturalHeight;
   };
-  const mediaHeight = fitHeroToPage(naturalMediaHeight);
+  const mediaHeight = Math.min(naturalMediaHeight, Math.round(articleWidth * 2.15));
   const fallbackSource = item.isBreaking
     ? require('../../assets/images/breaking_placeholder.jpg')
     : require('../../assets/images/logo.png');
@@ -300,20 +301,24 @@ function ReaderStory({ item, height, active, transitioning, index, total, positi
       <View style={[styles.articleBody, { backgroundColor: bg }]}>
       {images.length > 0 && (
         <View style={[styles.hero, { width: articleWidth, height: mediaHeight }]}>
-          <ScrollView horizontal pagingEnabled bounces={false} directionalLockEnabled scrollEnabled={active && !transitioning}
+          <ScrollView key={JSON.stringify(images.map(image => image.url))} horizontal pagingEnabled bounces={false} directionalLockEnabled scrollEnabled={active && !transitioning}
             showsHorizontalScrollIndicator={false}
             onMomentumScrollEnd={(e) => setImageIndex(Math.min(images.length - 1,
               Math.max(0, Math.round(e.nativeEvent.contentOffset.x / Math.max(1, articleWidth)))))}>
             {images.map((image, index) => (
               <Pressable key={`${image.url}-${index}`} onPress={() => { setImageIndex(index); setPreviewVisible(true); }}>
-                <Image source={failedImages.includes(image.url) ? fallbackSource : { uri: getMediaUrl(image.url) }}
+                <Image source={{ uri: getMediaUrl(image.url) }}
                   style={{ width: articleWidth, height: mediaHeight }} contentFit="contain"
                   cachePolicy="memory-disk" transition={0} priority={active ? "high" : "normal"}
                   onLoad={({ source }) => {
                     const ratio = source.width / source.height;
                     if (Number.isFinite(ratio) && ratio > 0) setImageRatios(prev => prev[image.url] === ratio ? prev : { ...prev, [image.url]: ratio });
                   }}
-                  onError={() => setFailedImages(prev => prev.includes(image.url) ? prev : [...prev, image.url])} />
+                  onError={() => {
+                    const uri = getMediaUrl(image.url);
+                    setImageIndex(0);
+                    setFailedImages(prev => prev.includes(uri) ? prev : [...prev, uri]);
+                  }} />
               </Pressable>
             ))}
           </ScrollView>

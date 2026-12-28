@@ -1,3 +1,4 @@
+import { useEmbedFeed } from "@/hooks/useEmbedScroll";
 import {
   AccessibilityInfo,
   Animated,
@@ -125,6 +126,8 @@ export default function HomeScreen() {
   };
 
   const [showFilters, setShowFilters] = useState(false);
+  const [modalCategory, setModalCategory] = useState(false);
+  const [modalLocation, setModalLocation] = useState(false);
   const [dateFilter, setDateFilter] = useState<NewsDateFilter>({ mode: "all" });
   useEffect(() => {
     if (!params.openFilters) return;
@@ -161,8 +164,14 @@ export default function HomeScreen() {
   const handleEmbedInteraction = useCallback((key: string, active: boolean) => {
     setActiveEmbedKey(previous => active ? key : previous === key ? null : previous);
   }, []);
-  useEffect(() => { setActiveEmbedKey(null); }, [selectedCategory, isFocused]);
-  const newsListRef = useRef<FlatList<FeedItem>>(null);
+  useEffect(() => { setActiveEmbedKey(null); }, [selectedCategory, feedLocation, isFocused]);
+  useEffect(() => {
+    if (!activeEmbedKey) return;
+    // Recover category swipes and refresh if a native view consumed finger-up.
+    const timer = setTimeout(() => setActiveEmbedKey(null), 5000);
+    return () => clearTimeout(timer);
+  }, [activeEmbedKey]);
+  const { list: newsListRef, onScroll: onFeedScroll, scrollBy } = useEmbedFeed<FeedItem>();
   const categoryScrollRef = useRef<ScrollView>(null);
   const categoryLayouts = useRef<Record<string, { x: number; width: number }>>(
     {},
@@ -347,7 +356,9 @@ export default function HomeScreen() {
 
   const handleCategorySelect = useCallback(
     (categoryId: string | null, resetLocation = true) => {
+      setModalCategory(false);
       if (resetLocation && categoryId === null) {
+        setModalLocation(false);
         setFeedLocation(previous => categoryTabLocation(previous, categoryId));
       }
       setSelectedCategory(categoryId);
@@ -375,6 +386,7 @@ export default function HomeScreen() {
 
   const handleFeedCitySelect = useCallback(
     (cityId: string | null) => {
+      setModalLocation(false);
       setFeedLocation({ cityId, stateId: null });
       if (openedNewsId) closeNotificationNews();
       viewedNewsIdsRef.current.clear();
@@ -392,8 +404,8 @@ export default function HomeScreen() {
         : null;
 
   const appliedFilters = [
-    ...(appliedLocationLabel ? [{ key: "location", label: appliedLocationLabel, clear: () => handleFeedCitySelect(ALL_FEED_CITIES) }] : []),
-    ...(selectedCategory ? [{ key: "category", label: categories.find(c => c._id === selectedCategory)?.name || "Selected category", clear: () => handleCategorySelect(null, false) }] : []),
+    ...(modalLocation && appliedLocationLabel ? [{ key: "location", label: appliedLocationLabel, clear: () => handleFeedCitySelect(ALL_FEED_CITIES) }] : []),
+    ...(modalCategory && selectedCategory ? [{ key: "category", label: categories.find(c => c._id === selectedCategory)?.name || "Selected category", clear: () => handleCategorySelect(null, false) }] : []),
     ...(dateFilter.mode !== "all" ? [{ key: "date", label: dateFilter.mode === "today" ? "Today" : dateFilter.date, clear: () => { setDateFilter({ mode: "all" }); newsListRef.current?.scrollToOffset({ offset: 0, animated: false }); } }] : []),
   ];
 
@@ -658,7 +670,7 @@ export default function HomeScreen() {
       );
     }
     if (item.type === "ad") return <AdCard item={item.data} />;
-    if (item.type === "embed") return <EmbedCard item={item.data} interactionKey={item.key} onInteractionChange={handleEmbedInteraction} />;
+    if (item.type === "embed") return <EmbedCard item={item.data} interactionKey={item.key} onInteractionChange={handleEmbedInteraction} onScrollFeed={scrollBy} />;
     return (
       <FeedNewsCard item={item.data} />
     );
@@ -890,7 +902,12 @@ export default function HomeScreen() {
                 <Ionicons name="options-outline" size={17} color={AppPalette.brightOrange} />
                 <Text style={{ color: themeStyles.text, fontWeight: "800", fontSize: 12 }}>Filters applied ({appliedFilters.length})</Text>
               </Pressable>
-              <Pressable onPress={() => { handleCategorySelect(null); setDateFilter({ mode: "all" }); }}>
+              <Pressable onPress={() => {
+                if (modalCategory) handleCategorySelect(null, false);
+                if (modalLocation) handleFeedCitySelect(ALL_FEED_CITIES);
+                setDateFilter({ mode: "all" });
+                newsListRef.current?.scrollToOffset({ offset: 0, animated: false });
+              }}>
                 <Text style={{ color: AppPalette.brightOrange, fontWeight: "800", fontSize: 12 }}>Clear all</Text>
               </Pressable>
             </View>
@@ -976,8 +993,11 @@ export default function HomeScreen() {
                 scrollIndicatorInsets={{ bottom: 96 }}
                 showsVerticalScrollIndicator={false}
                 nestedScrollEnabled={true}
-directionalLockEnabled={true}
-scrollEnabled={!activeEmbedKey}
+                directionalLockEnabled={true}
+                onScroll={onFeedScroll}
+                scrollEventThrottle={16}
+                onTouchEnd={e => { if (!e.nativeEvent.touches.length) setActiveEmbedKey(null); }}
+                onTouchCancel={() => setActiveEmbedKey(null)}
                 removeClippedSubviews={false}
                 initialNumToRender={5}
                 maxToRenderPerBatch={6}
@@ -1046,6 +1066,11 @@ scrollEnabled={!activeEmbedKey}
             // state. Only the main All News tab resets geographic filters.
             handleCategorySelect(filters.categoryId, false);
             setFeedLocation({ cityId: filters.cityId, stateId: filters.stateId });
+            setModalCategory(!!filters.categoryId && (modalCategory || filters.categoryId !== selectedCategory));
+            setModalLocation(
+              (!!filters.stateId || filters.cityId !== ALL_FEED_CITIES) &&
+              (modalLocation || filters.stateId !== stateId || filters.cityId !== selectedFeedCityId),
+            );
             setDateFilter(filters.dateFilter);
             setFetchVersion((v) => v + 1);
             if (openedNewsId) closeNotificationNews();

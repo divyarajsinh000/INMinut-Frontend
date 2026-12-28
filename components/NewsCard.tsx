@@ -26,7 +26,7 @@ import { router } from "expo-router";
 import FullScreenImageViewer from "@/components/FullScreenImageViewer";
 import MediaDisplay from "@/components/MediaDisplay";
 import { shareNewsDirect } from "@/utils/share";
-import { getImageMedia, getMediaUrl } from "@/utils/media";
+import { getImageMedia, getMediaUrl, newsDisplayImages } from "@/utils/media";
 import { captureRef } from "react-native-view-shot";
 let Share: any;
 if (Platform.OS !== "web") {
@@ -147,11 +147,8 @@ function NewsCard({
 
   const originalImages = getImageMedia(item.media || []);
 
-  const images = originalImages.filter(
-    (image) => !failedImages.includes(getMediaUrl(image.url)),
-  );
-
-  const allImagesFailed = originalImages.length > 0 && images.length === 0;
+  const images = newsDisplayImages(item.media, settings?.defaultNewsImage, failedImages);
+  const allImagesFailed = (originalImages.length > 0 || failedImages.length > 0) && !images.length;
   const nonImageMedia = (item.media || []).filter(
     (m) => !!m.url && m.type !== "image",
   );
@@ -340,7 +337,7 @@ function NewsCard({
 
     // Always preserve the complete image. Landscape images stay readable,
     // while portrait images can grow taller without being clipped.
-    const minHeight = 210;
+    const minHeight = 1;
     const maxHeight = Math.round(mediaWidth * 2.15);
 
     return Math.round(Math.min(maxHeight, Math.max(minHeight, naturalHeight)));
@@ -735,7 +732,7 @@ function NewsCard({
                       height: activeImageHeight,
                     },
                   ]}
-                  contentFit="cover"
+                  contentFit="contain"
                   contentPosition="center"
                   transition={0}
                   cachePolicy="memory-disk"
@@ -998,9 +995,8 @@ function NewsCard({
           <View style={styles.titleRow}>
             <Pressable
               onPress={onOpen}
-              disabled={!onOpen && !titleLink}
               style={styles.titleTextButton}
-              accessibilityRole={onOpen || titleLink ? "button" : undefined}
+              accessibilityRole="button"
             >
               <Text
                 style={[

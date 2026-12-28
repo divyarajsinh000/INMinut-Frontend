@@ -1,3 +1,4 @@
+import { useEmbedFeed } from "@/hooks/useEmbedScroll";
 import { View, TextInput, FlatList, StyleSheet, Text } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useCallback, useState, useEffect } from 'react';
@@ -15,6 +16,7 @@ type SearchResultItem =
 
 export default function SearchScreen() {
   const { setSearchQuery, searchQuery } = useAppStore();
+  const { list, onScroll, scrollBy } = useEmbedFeed<SearchResultItem>();
   const [news, setNews] = useState<NewsItem[]>([]);
   const [embeds, setEmbeds] = useState<EmbedItem[]>([]);
   const [isLoading, setIsLoading] = useState(false);
@@ -66,7 +68,7 @@ export default function SearchScreen() {
   ];
 
   const renderItem = ({ item }: { item: SearchResultItem }) => {
-    if (item.type === 'embed') return <EmbedCard item={item.data} />;
+    if (item.type === 'embed') return <EmbedCard item={item.data} onScrollFeed={scrollBy} />;
     return <NewsCard item={item.data} />;
   };
 
@@ -98,8 +100,8 @@ export default function SearchScreen() {
               contentContainerStyle={styles.listContainer}
               showsVerticalScrollIndicator={false}
               nestedScrollEnabled={true}
-directionalLockEnabled={true}
-scrollEnabled={true}
+              directionalLockEnabled={true}
+              ref={list} onScroll={onScroll} scrollEventThrottle={16}
             />
           ) : (
             <Text style={[styles.stateText, { color: themeStyles.textSecondary }]}>{searchError ? 'Unable to search right now. Please try again.' : 'No results found'}</Text>

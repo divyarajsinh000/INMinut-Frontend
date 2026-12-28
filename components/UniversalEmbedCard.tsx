@@ -1,3 +1,4 @@
+import { useEmbedScroll } from "@/hooks/useEmbedScroll";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator, Alert, Linking, Platform, Share, Text,
@@ -18,6 +19,7 @@ import { embedCardStyles as styles } from "./embedCardStyles";
 interface Props {
   item: EmbedItem;
   interactionKey?: string;
+  onScrollFeed?: (dy: number) => void;
   onInteractionChange?: (key: string, active: boolean) => void;
 }
 
@@ -33,7 +35,7 @@ export default function UniversalEmbedCard(props: Props) {
 }
 
 function HostedEmbedCard({
-  item, rendererUrl, interactionKey = item._id, onInteractionChange,
+  item, rendererUrl, interactionKey = item._id, onInteractionChange, onScrollFeed,
 }: Props & { rendererUrl: string | null }) {
   const isDark = useColorScheme() === "dark";
   const foreground = isDark ? "#F8FAFC" : "#111827";
@@ -48,6 +50,7 @@ function HostedEmbedCard({
   const [failed, setFailed] = useState(false);
   const lastClick = useRef(0);
   const viewed = useRef(false);
+  const edgeScroll = useEmbedScroll(onScrollFeed);
   const touching = useRef(false);
   const tap = useRef<{ x: number; y: number; started: number; moved: boolean } | null>(null);
   const height = universalEmbedHeight(item.height);
@@ -106,6 +109,7 @@ function HostedEmbedCard({
   }, [rendererUrl, fail]);
 
   const beginTouch = (event: GestureResponderEvent) => {
+    edgeScroll.start(event);
     if (!touching.current) {
       touching.current = true;
       onInteractionChange?.(interactionKey, true);
@@ -117,6 +121,7 @@ function HostedEmbedCard({
     if (event.nativeEvent.touches.length !== 1 && tap.current) tap.current.moved = true;
   };
   const moveTouch = (event: GestureResponderEvent) => {
+    edgeScroll.move(event);
     const start = tap.current;
     if (start && (event.nativeEvent.touches.length !== 1 ||
       Math.hypot(event.nativeEvent.pageX - start.x, event.nativeEvent.pageY - start.y) > 12)) {
@@ -206,7 +211,9 @@ function HostedEmbedCard({
             // WebView's default whitelist handler open arbitrary external apps.
             originWhitelist={["*"]}
             onShouldStartLoadWithRequest={(request) => !!rendererUrl && allowRendererNavigation(request, rendererUrl)}
+            onScroll={edgeScroll.onScroll}
             onLoadStart={({ nativeEvent }) => {
+              edgeScroll.reset();
               if (nativeEvent.url === "about:blank") return;
               if (guardMainFrame(nativeEvent.url)) setLoading(true);
             }}
