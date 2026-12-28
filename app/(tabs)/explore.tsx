@@ -94,6 +94,8 @@ export default function SearchScreen() {
             <Text style={[styles.stateText, { color: themeStyles.textSecondary }]}>Searching...</Text>
           ) : searchResults.length > 0 ? (
             <FlatList
+              keyboardShouldPersistTaps="always"
+              disableScrollViewPanResponder
               data={searchResults}
               renderItem={renderItem}
               keyExtractor={(item) => item.key}

@@ -982,6 +982,8 @@ export default function HomeScreen() {
               </View>
             ) : (
               <FlatList
+                keyboardShouldPersistTaps="always"
+                disableScrollViewPanResponder
                 ref={newsListRef}
                 data={error ? [] : displayedFeedItems}
                 renderItem={renderItem}

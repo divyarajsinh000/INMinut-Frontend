@@ -356,11 +356,13 @@ function LegacyEmbedCard({
     touching.current = true;
     onInteractionChange?.(interactionKey, true);
   }, [interactionKey, onInteractionChange]);
+  const cancelDrag = edgeScroll.cancel;
   const endInteraction = useCallback(() => {
+    cancelDrag();
     if (!touching.current) return;
     touching.current = false;
     onInteractionChange?.(interactionKey, false);
-  }, [interactionKey, onInteractionChange]);
+  }, [cancelDrag, interactionKey, onInteractionChange]);
   useEffect(() => endInteraction, [endInteraction]);
 
   const sizingKey = JSON.stringify([
@@ -700,7 +702,7 @@ function LegacyEmbedCard({
             onTouchStart={event => { edgeScroll.start(event); beginInteraction(); }}
             onTouchMove={edgeScroll.move}
             onTouchEnd={(event) => {
-              if (event.nativeEvent.touches.length === 0) endInteraction();
+              if (event.nativeEvent.touches.length === 0) { edgeScroll.finish(); endInteraction(); }
             }}
             onTouchCancel={endInteraction}
           >
