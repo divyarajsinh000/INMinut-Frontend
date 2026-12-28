@@ -56,12 +56,14 @@ function HostedEmbedCard({
   const height = universalEmbedHeight(item.height);
   const source = useMemo(() => ({ uri: rendererUrl || "" }), [rendererUrl]);
 
+  const cancelDrag = edgeScroll.cancel;
   const endInteraction = useCallback(() => {
+    cancelDrag();
     tap.current = null;
     if (!touching.current) return;
     touching.current = false;
     onInteractionChange?.(interactionKey, false);
-  }, [interactionKey, onInteractionChange]);
+  }, [cancelDrag, interactionKey, onInteractionChange]);
   useEffect(() => endInteraction, [endInteraction]);
 
   const trackClick = useCallback(() => {
@@ -130,6 +132,7 @@ function HostedEmbedCard({
   };
   const finishTouch = (event: GestureResponderEvent) => {
     if (event.nativeEvent.touches.length !== 0) return;
+    edgeScroll.finish();
     const start = tap.current;
     if (start && !start.moved && Date.now() - start.started < 600 &&
       Math.hypot(event.nativeEvent.pageX - start.x, event.nativeEvent.pageY - start.y) <= 12) {

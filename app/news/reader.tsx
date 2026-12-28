@@ -8,20 +8,32 @@ import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { Easing, interpolate, Extrapolation, runOnJS, useAnimatedScrollHandler, useAnimatedStyle, useSharedValue, withTiming, type SharedValue } from 'react-native-reanimated';
 import * as Storage from '@/utils/storage';
 import { Ionicons } from '@expo/vector-icons';
-import { router, useLocalSearchParams } from 'expo-router';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import { useEvent, useEventListener } from 'expo';
 import RenderHTML from 'react-native-render-html';
 import { api, NewsItem } from '@/api';
 import { useAppStore } from '@/store';
-import { newsDisplayImages, getMediaUrl } from '@/utils/media';
+import { getImageMedia, getMediaUrl } from '@/utils/media';
 import MediaDisplay from '@/components/MediaDisplay';
 import FullScreenImageViewer from '@/components/FullScreenImageViewer';
 import { shareNewsDirect } from '@/utils/share';
 import { getShareImageCandidates } from '@/utils/newsImages';
 import BrandedShareImage from '@/components/BrandedShareImage';
 import { captureRef } from 'react-native-view-shot';
+
+// Older admin versions saved a copy of the then-current default as an attachment.
+// Ignore those copies so changing or clearing the setting also updates old stories.
+function readerImages(media: NewsItem['media'], defaultUrl: string | undefined, failed: string[]) {
+  const photos = getImageMedia(media).filter(image =>
+    !/^default_news_image[.](jpe?g|png|webp|gif|avif|heic|heif)$/i.test(image.originalName || '') &&
+    !failed.includes(getMediaUrl(image.url))
+  );
+  if (photos.length || media?.some(m => m?.type === 'video' && m.url?.trim())) return photos;
+  const uri = getMediaUrl(defaultUrl);
+  return uri && !failed.includes(uri) ? [{ type: 'image' as const, url: uri }] : [];
+}
 
 const ORANGE = '#F97316';
 const ANIMATION_KEY = 'reader_animation';
@@ -168,7 +180,7 @@ function ReaderStory({ item, height, active, transitioning, index, total, positi
   const [imageRatios, setImageRatios] = useState<Record<string, number>>({});
   const [videoRatios, setVideoRatios] = useState<Record<string, number>>({});
   const [failedImages, setFailedImages] = useState<string[]>([]);
-  const images = useMemo(() => newsDisplayImages(item.media, settings?.defaultNewsImage, failedImages),
+  const images = useMemo(() => readerImages(item.media, settings?.defaultNewsImage, failedImages),
     [item.media, settings?.defaultNewsImage, failedImages]);
   const [previewVisible, setPreviewVisible] = useState(false);
   const [sharing, setSharing] = useState(false);
@@ -494,7 +506,10 @@ export default function NewsReaderScreen() {
   const theme = useAppStore((s) => s.theme);
   const trackNewsView = useAppStore((s) => s.trackNewsView);
   const fetchSettings = useAppStore((s) => s.fetchSettings);
-  useEffect(() => { if (!useAppStore.getState().settings) void fetchSettings(); }, [fetchSettings]);
+  // Refresh once on entering Reader, never once per article swipe.
+  useFocusEffect(useCallback(() => {
+    void fetchSettings();
+  }, [fetchSettings]));
   const isDark = theme === 'dark';
   const [fallbackNews, setFallbackNews] = useState<NewsItem | null>(null);
   const [loading, setLoading] = useState(false);
