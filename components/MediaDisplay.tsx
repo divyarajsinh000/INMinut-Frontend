@@ -35,10 +35,11 @@ const MEDIA_WIDTH = Math.max(260, screenWidth - 64);
 const VIDEO_CARD_HEIGHT = Math.min(560, Math.max(420, Math.round(MEDIA_WIDTH * 1.42)));
 
 interface MediaDisplayProps {
+  compact?: boolean;
   media: MediaItem[];
 }
 
-export default function MediaDisplay({ media }: MediaDisplayProps) {
+export default function MediaDisplay({ media, compact = false }: MediaDisplayProps) {
   const [currentImageIndex, setCurrentImageIndex] = useState(0);
   const [previewVisible, setPreviewVisible] = useState(false);
   const [previewIndex, setPreviewIndex] = useState(0);
@@ -79,7 +80,7 @@ export default function MediaDisplay({ media }: MediaDisplayProps) {
   };
 
   return (
-    <View style={styles.container}>
+    <View style={[styles.container, compact && styles.compactContainer]}>
       {images.length > 0 && (
         <View style={styles.sliderContainer}>
           <ScrollView
@@ -174,6 +175,7 @@ export default function MediaDisplay({ media }: MediaDisplayProps) {
               <TouchableOpacity
                 style={[
                   styles.pdfContainer,
+                  compact && styles.compactPdf,
                   {
                     backgroundColor: isDark
                       ? Colors.dark.background
@@ -185,7 +187,7 @@ export default function MediaDisplay({ media }: MediaDisplayProps) {
               >
                 <Ionicons
                   name="document-text"
-                  size={40}
+                  size={compact ? 30 : 40}
                   color={Colors.brightOrange}
                 />
 
@@ -684,6 +686,8 @@ const styles = StyleSheet.create({
     fontWeight: "800",
     textAlign: "center",
   },
+  compactContainer: { marginVertical: 0, gap: 5 },
+  compactPdf: { paddingVertical: 7, paddingHorizontal: 10, gap: 8, borderRadius: 12, minHeight: 48 },
   pdfContainer: {
     flexDirection: "row",
     alignItems: "center",

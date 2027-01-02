@@ -1,8 +1,9 @@
 import * as SecureStore from '@/utils/storage';
+import * as Application from 'expo-application';
 import Constants from 'expo-constants';
 import * as Device from 'expo-device';
 import * as Notifications from 'expo-notifications';
-import { Platform } from 'react-native';
+import { Linking, Platform } from 'react-native';
 import { router } from 'expo-router';
 import { logger } from '@/utils/logger';
 import { api } from '@/api';
@@ -22,7 +23,7 @@ Notifications.setNotificationHandler({
 
 let lastHandledNotificationIdentifier: string | null = null;
 
-const openNotificationNews = (
+const handleNotificationTap = (
   response: Notifications.NotificationResponse | null | undefined
 ) => {
   if (!response) return;
@@ -41,7 +42,8 @@ const openNotificationNews = (
 
   logger('Notification clicked:', type);
 
-  if (type !== 'news' || !newsId) {
+  const isUpdate = Platform.OS === 'android' && type === 'app_update';
+  if (!isUpdate && (type !== 'news' || !newsId)) {
     logger('Notification does not contain a valid newsId.');
     return;
   }
@@ -51,6 +53,14 @@ const openNotificationNews = (
     void useNotificationStore.getState().markPushRead(data.notificationId);
   }
   void Notifications.clearLastNotificationResponseAsync().catch(() => undefined);
+
+  if (isUpdate) {
+    // Only open our own Play listing, never a URL supplied by a push.
+    void Linking.openURL('market://details?id=com.inminut')
+      .catch(() => Linking.openURL('https://play.google.com/store/apps/details?id=com.inminut'))
+      .catch((error) => logger('Unable to open Google Play:', error));
+    return;
+  }
 
   // Open Home and pass the exact news ID. Home fetches /api/news/:id.
   setTimeout(() => {
@@ -66,7 +76,7 @@ const openNotificationNews = (
 
 export const setupNotificationResponseListener = () => {
   const responseSubscription =
-    Notifications.addNotificationResponseReceivedListener(openNotificationNews);
+    Notifications.addNotificationResponseReceivedListener(handleNotificationTap);
 
   const receivedSubscription =
     Notifications.addNotificationReceivedListener((notification) => {
@@ -79,7 +89,7 @@ export const setupNotificationResponseListener = () => {
 
   // Handles a notification that launched the app from a fully closed state.
   Notifications.getLastNotificationResponseAsync()
-    .then(openNotificationNews)
+    .then(handleNotificationTap)
     .catch((error) => logger('Unable to read last notification response:', error));
 
   return {
@@ -159,7 +169,9 @@ export const registerGuestForPushNotifications = (): Promise<string | null> => {
         guestId, deviceId, expoPushToken,
         platform: Platform.OS,
         deviceName: Device.deviceName || undefined,
-        appVersion: Constants.nativeAppVersion || Constants.expoConfig?.version,
+        appVersion: Application.nativeApplicationVersion || Constants.nativeAppVersion || Constants.expoConfig?.version,
+        versionCode: Platform.OS === 'android' && Application.applicationId === 'com.inminut'
+          ? Number(Application.nativeBuildVersion) || undefined : undefined,
         notificationsEnabled,
         cityPreferences,
       });

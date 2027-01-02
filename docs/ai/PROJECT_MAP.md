@@ -22,6 +22,8 @@ This index reflects the uploaded repository snapshot (2026-11-24). Check source 
 - `utils/storage.ts`: cross-platform storage facade using SecureStore/native and web fallback.
 
 ## Notifications, media and sharing
+- `app/news/reader.tsx`: fit photos, videos and fallback images to measured article space. Reader PDFs use compact spacing in `components/MediaDisplay.tsx`.
+- Android push taps with `data.type = "app_update"` open the com.inminut Google Play listing. Release targeting and sending are server-side.
 - `utils/notifications.ts`: guest ID/device ID, push token registration, Android channel, permission logic, notification navigation.
 - `components/NewsCard.tsx`, `components/AdCard.tsx`, `components/EmbedCard.tsx`: feed cards.
 - `components/MediaDisplay.tsx`: images, `expo-video`, native `react-native-pdf` and full-screen media.

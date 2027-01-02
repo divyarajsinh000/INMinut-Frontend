@@ -108,6 +108,7 @@ export interface RegisterGuestPayload {
   platform?: string;
   deviceName?: string;
   appVersion?: string;
+  versionCode?: number;
   notificationsEnabled?: boolean;
   cityPreferences?: string[];
 }

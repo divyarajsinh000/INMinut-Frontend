@@ -91,7 +91,9 @@ function ReaderStory({ item, height, active, transitioning, index, total, positi
   const [viewportHeight, setViewportHeight] = useState(Math.max(1, height - 78));
   const [measuredContentHeight, setMeasuredContentHeight] = useState<number | null>(null);
   const [bodyHeight, setBodyHeight] = useState<number | null>(null);
-  const canScrollArticle = measuredContentHeight !== null && measuredContentHeight > viewportHeight + 1;
+  // Use the same rounding tolerance for native scrolling and page gestures.
+  const edgeTolerance = 3;
+  const canScrollArticle = measuredContentHeight !== null && measuredContentHeight > viewportHeight + edgeTolerance;
   const touchX = useSharedValue(0);
   const touchY = useSharedValue(0);
   const startedAtTop = useSharedValue(false);
@@ -109,8 +111,8 @@ function ReaderStory({ item, height, active, transitioning, index, total, positi
       touchX.value = touch.absoluteX; touchY.value = touch.absoluteY;
       const max = Math.max(0, contentSize.value - viewport.value);
       pageDirection.value = 0;
-      startedAtTop.value = offset.value <= 3;
-      startedAtBottom.value = offset.value >= max - 3;
+      startedAtTop.value = offset.value <= edgeTolerance;
+      startedAtBottom.value = offset.value >= max - edgeTolerance;
     })
     .onTouchesMove((e, manager) => {
       if (ownsGesture.value) return;
@@ -198,11 +200,13 @@ function ReaderStory({ item, height, active, transitioning, index, total, positi
   const fitHeroToPage = (naturalHeight: number) => {
     if (bodyHeight === null) return naturalHeight;
     const remaining = Math.floor(viewportHeight - bodyHeight - 2);
-    const minimum = Math.min(naturalHeight, Math.max(100, Math.round(viewportHeight * 0.18)));
-    // Preserve natural media size for genuinely long articles.
-    return remaining >= minimum ? Math.min(naturalHeight, remaining) : naturalHeight;
+    // Allow a small preview on close fits. Keep a larger preview when
+    // the article must scroll anyway, without hiding any of its text.
+    const minimum = Math.min(naturalHeight, 80);
+    if (remaining >= minimum) return Math.min(naturalHeight, remaining);
+    return Math.min(naturalHeight, Math.max(minimum, Math.round(viewportHeight * 0.42)));
   };
-  const mediaHeight = Math.min(naturalMediaHeight, Math.round(articleWidth * 2.15));
+  const mediaHeight = fitHeroToPage(naturalMediaHeight);
   const fallbackSource = item.isBreaking
     ? require('../../assets/images/breaking_placeholder.jpg')
     : require('../../assets/images/logo.png');
@@ -353,7 +357,7 @@ function ReaderStory({ item, height, active, transitioning, index, total, positi
       )}
 
       <View onLayout={(e) => setBodyHeight(e.nativeEvent.layout.height)}
-        style={{ paddingHorizontal: 12, paddingTop: 10, paddingBottom: 10 }}>
+        style={{ paddingHorizontal: 12, paddingVertical: 5 }}>
         {!!item.title?.trim() && (
           <View style={styles.titleRow}>
             <Text style={[styles.articleTitle, { color: textColor, fontSize: Math.min(32, Math.max(21, Number(item.titleFontSize) || 24)), lineHeight: Math.round(Math.min(32, Math.max(21, Number(item.titleFontSize) || 24)) * 1.32) }]}>{item.title}</Text>
@@ -363,20 +367,20 @@ function ReaderStory({ item, height, active, transitioning, index, total, positi
           </View>
         )}
         {!!item.description?.trim() && <RenderHTML contentWidth={textWidth}
-          source={{ html: item.description }}
-          baseStyle={{ color: textColor, fontSize: Math.min(28, Math.max(17, Number(item.descriptionFontSize) || 18)), lineHeight: Math.round(Math.min(28, Math.max(17, Number(item.descriptionFontSize) || 18)) * 1.65), fontFamily: 'HindVadodara_400Regular' }}
-          tagsStyles={{ p: { marginTop: 0, marginBottom: 10 }, a: { color: ORANGE, textDecorationLine: 'underline' } }} />}
+          source={{ html: item.description.trim() }}
+          baseStyle={{ color: textColor, fontSize: Math.min(28, Math.max(17, Number(item.descriptionFontSize) || 18)), lineHeight: Math.round(Math.min(28, Math.max(17, Number(item.descriptionFontSize) || 18)) * 1.44), fontFamily: 'HindVadodara_400Regular' }}
+          tagsStyles={{ p: { marginTop: 0, marginBottom: 3 }, a: { color: ORANGE, textDecorationLine: 'underline' } }} />}
         {!!item.content?.trim() && item.content?.trim() !== item.description?.trim() && <RenderHTML
-          contentWidth={textWidth} source={{ html: item.content }}
-          baseStyle={{ color: textColor, fontSize: 18, lineHeight: 30, fontFamily: 'HindVadodara_400Regular' }}
-          tagsStyles={{ p: { marginTop: 0, marginBottom: 10 }, a: { color: ORANGE, textDecorationLine: 'underline' } }} />}
+          contentWidth={textWidth} source={{ html: item.content.trim() }}
+          baseStyle={{ color: textColor, fontSize: 18, lineHeight: 26, fontFamily: 'HindVadodara_400Regular' }}
+          tagsStyles={{ p: { marginTop: 0, marginBottom: 3 }, a: { color: ORANGE, textDecorationLine: 'underline' } }} />}
         {videos.slice(images.length ? 0 : 1).map((media, index) =>
           renderVideo(media, index + (images.length ? 0 : 1)))}
-        {otherMedia.length > 0 && <View style={styles.extraMedia}><MediaDisplay media={otherMedia} /></View>}
+        {otherMedia.length > 0 && <View style={styles.extraMedia}><MediaDisplay media={otherMedia} compact /></View>}
         {!!item.hashtags?.length && <Text style={styles.hashtags}>
           {item.hashtags.map((t) => t.startsWith('#') ? t : `#${t}`).join('  ')}
         </Text>}
-        <View style={[styles.metadata, { marginTop: 10 }]}>
+        <View style={[styles.metadata, { marginTop: 4 }]}>
           {item.isBreaking && <View style={styles.breakingPill}><Text style={styles.breakingText}>{item.breakingText || 'BREAKING'}</Text></View>}
           {(item.categories?.length ? item.categories : item.category ? [item.category] : []).map((cat, index) => <Text key={cat._id || index} style={styles.category}>{cat.name}</Text>)}
           {(item.cities || []).map((city, index) => (
@@ -687,14 +691,14 @@ const styles = StyleSheet.create({
   locationRow: { flexDirection: 'row', alignItems: 'center', gap: 5, maxWidth: '100%' },
   byline: { flexDirection: 'row', alignItems: 'center', gap: 5, maxWidth: '100%' },
   avatar: { width: 34, height: 34, borderRadius: 17 },
-  metadata: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 4 },
+  metadata: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', columnGap: 8, rowGap: 3, marginBottom: 0 },
   breakingPill: { paddingHorizontal: 9, paddingVertical: 4, borderRadius: 5, backgroundColor: '#E11D48' },
   breakingText: { color: '#FFF', fontWeight: '900', fontSize: 10, letterSpacing: 0.5 },
   category: { color: ORANGE, fontWeight: '800', fontSize: 12 }, date: { fontWeight: '500', fontSize: 11 },
-  titleRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 8, marginBottom: 8 },
+  titleRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 8, marginBottom: 3 },
   articleTitle: { fontFamily: 'HindVadodara_700Bold', letterSpacing: -0.4, flex: 1 }, titleLink: { padding: 5, marginTop: 4 },
-  reporter: { fontSize: 13, fontWeight: '700', flexShrink: 1, textAlign: 'left' }, extraMedia: { marginVertical: 14 },
-  hashtags: { marginTop: 8, color: ORANGE, lineHeight: 24 },
+  reporter: { fontSize: 13, fontWeight: '700', flexShrink: 1, textAlign: 'left' }, extraMedia: { marginTop: 3 },
+  hashtags: { marginTop: 4, color: ORANGE, lineHeight: 21 },
   bottomNavigation: { minHeight: 47, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 12, borderTopWidth: StyleSheet.hairlineWidth },
   navControl: { flexDirection: 'row', alignItems: 'center', padding: 4, gap: 2 }, disabled: { opacity: 0.32 },
 });
